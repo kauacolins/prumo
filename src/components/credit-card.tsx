@@ -2,95 +2,81 @@ import Link from "next/link";
 import { formatBRL, shortDate } from "@/lib/money";
 import type { HomeCard } from "@/lib/home";
 
-/** Gradientes dos cartões, na ordem do carrossel (o destaque usa o primeiro). */
-const GRADIENTS = [
-  "from-violet-500 via-purple-500 to-fuchsia-400",
-  "from-sky-500 via-cyan-500 to-teal-400",
-  "from-emerald-500 via-green-500 to-lime-400",
-  "from-orange-500 via-amber-500 to-yellow-400",
-  "from-rose-500 via-pink-500 to-fuchsia-400",
-  "from-zinc-700 via-zinc-600 to-zinc-500",
-];
+/** Tons sólidos dos cartões, na ordem do carrossel. Texto sempre claro sobre eles. */
+const TONES = ["#1e2a2f", "#24504f", "#5b3a2e", "#3a3f63", "#4d5a2a"];
 
-function dueLabel(days: number, verb: "Fecha" | "Vence") {
-  if (days === 0) return `${verb} hoje`;
-  if (days === 1) return `${verb} amanhã`;
-  return `${verb} em ${days} dias`;
+function eventLabel(daysToClose: number | null, daysToDue: number | null) {
+  const fmt = (days: number, verb: string) =>
+    days === 0 ? `${verb} hoje` : days === 1 ? `${verb} amanhã` : `${verb} em ${days} dias`;
+  if (daysToClose != null && (daysToDue == null || daysToClose <= daysToDue)) return fmt(daysToClose, "Fecha");
+  if (daysToDue != null) return fmt(daysToDue, "Vence");
+  return null;
 }
 
 export function CreditCard({
   card,
   index,
-  featured,
   selected,
   href,
   daysToClose,
   daysToDue,
+  showMine,
 }: {
   card: HomeCard;
   index: number;
-  featured: boolean;
   selected: boolean;
   href: string;
   daysToClose: number | null;
   daysToDue: number | null;
+  showMine: boolean;
 }) {
-  const gradient = GRADIENTS[index % GRADIENTS.length];
-  const status =
-    daysToClose != null && (daysToDue == null || daysToClose <= daysToDue)
-      ? dueLabel(daysToClose, "Fecha")
-      : daysToDue != null
-        ? dueLabel(daysToDue, "Vence")
-        : "Sem datas";
-  const usedPct = card.creditLimitCents && card.usedCents != null ? card.usedCents / card.creditLimitCents : null;
+  const event = eventLabel(daysToClose, daysToDue);
+  const usedPct =
+    card.creditLimitCents && card.usedCents != null ? Math.min(card.usedCents / card.creditLimitCents, 1) : null;
 
   return (
     <Link
       href={href}
       scroll={false}
       aria-current={selected ? "true" : undefined}
-      className={`relative flex shrink-0 snap-center flex-col justify-between overflow-hidden rounded-3xl bg-gradient-to-br p-5 text-white shadow-lg transition ${gradient} ${
-        featured ? "h-52 w-80 sm:w-96" : "h-44 w-64 opacity-90 hover:opacity-100"
-      } ${selected ? "ring-4 ring-zinc-900/80 ring-offset-2" : ""}`}
+      aria-label={`Filtrar compras do cartão ${card.name}`}
+      style={{ backgroundColor: TONES[index % TONES.length] }}
+      className={`relative flex h-44 w-72 shrink-0 snap-start flex-col justify-between overflow-hidden rounded-2xl p-5 text-surface transition-[box-shadow] ${
+        selected ? "ring-2 ring-brass ring-offset-2 ring-offset-paper" : ""
+      }`}
     >
-      {/* brilho decorativo */}
-      <div className="pointer-events-none absolute -right-16 -top-20 size-64 rounded-full bg-white/20 blur-2xl" />
-      <div className="pointer-events-none absolute -bottom-24 -left-10 size-56 rounded-full bg-black/10 blur-2xl" />
+      {/* fio de prumo: a única marca no cartão */}
+      <span className="pointer-events-none absolute inset-y-0 right-10 w-px bg-surface/15" aria-hidden />
+      <span className="pointer-events-none absolute right-[2.35rem] top-[58%] size-2 rotate-45 rounded-[2px] bg-brass" aria-hidden />
 
-      <div className="relative flex items-start justify-between gap-3">
-        <span className="rounded-full bg-white/25 px-3 py-1 text-xs font-medium backdrop-blur">
-          {featured ? `⏰ ${status}` : status}
-        </span>
-        <span className="flex" aria-hidden>
-          <span className="size-6 rounded-full bg-white/70" />
-          <span className="-ml-2.5 size-6 rounded-full bg-white/40" />
-        </span>
-      </div>
-
-      <div className="relative">
-        <div className={`font-semibold tabular-nums tracking-tight ${featured ? "text-4xl" : "text-2xl"}`}>
-          {formatBRL(card.myCents)}
-        </div>
-        <div className="text-sm text-white/85">Meu gasto nesta fatura</div>
-      </div>
-
-      <div className="relative flex items-end justify-between gap-3 text-xs text-white/85">
+      <div className="flex items-start justify-between gap-3 pr-8">
         <div className="min-w-0">
-          <div className="truncate font-medium text-white">
-            {card.name}
-            {card.lastDigits && <span className="font-normal text-white/80"> •••• {card.lastDigits}</span>}
-          </div>
-          <div>
-            Fatura {formatBRL(card.billTotalCents)}
-            {card.nextDue && <> · vence {shortDate(card.nextDue)}</>}
-          </div>
-          {featured && usedPct != null && (
-            <div className="mt-1.5 h-1 w-40 overflow-hidden rounded-full bg-white/30" title={`${Math.round(usedPct * 100)}% do limite usado`}>
-              <div className="h-full bg-white" style={{ width: `${Math.min(usedPct, 1) * 100}%` }} />
-            </div>
-          )}
+          <div className="truncate font-medium">{card.name}</div>
+          {card.lastDigits && <div className="num text-xs text-surface/60">final {card.lastDigits}</div>}
         </div>
-        <span className="text-lg leading-none" aria-hidden>)))</span>
+        {event && <span className="shrink-0 text-xs text-surface/80">{event}</span>}
+      </div>
+
+      <div className="pr-8">
+        <div className="text-xs text-surface/60">{showMine ? "Sua parte" : "Fatura aberta"}</div>
+        <div className="num font-display text-3xl font-semibold tracking-tight">
+          {formatBRL(showMine ? card.myCents : card.billTotalCents)}
+        </div>
+      </div>
+
+      <div className="space-y-1.5 pr-8 text-xs text-surface/70">
+        <div className="num flex justify-between gap-2">
+          <span>{showMine ? `Fatura ${formatBRL(card.billTotalCents)}` : "\u00a0"}</span>
+          {card.nextDue && <span>vence {shortDate(card.nextDue)}</span>}
+        </div>
+        {usedPct != null && (
+          <div
+            className="h-1 overflow-hidden rounded-full bg-surface/20"
+            title={`${Math.round(usedPct * 100)}% do limite do cartão em uso`}
+          >
+            <div className="h-full rounded-full bg-surface/85" style={{ width: `${usedPct * 100}%` }} />
+          </div>
+        )}
       </div>
     </Link>
   );

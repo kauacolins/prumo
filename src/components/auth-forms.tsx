@@ -7,15 +7,15 @@ function Field(props: React.InputHTMLAttributes<HTMLInputElement> & { label: str
   const { label, ...input } = props;
   return (
     <label className="block space-y-1 text-sm">
-      <span className="text-zinc-600">{label}</span>
+      <span className="text-ink-2">{label}</span>
       <input className="input w-full" {...input} />
     </label>
   );
 }
 
 function Feedback({ state }: { state: FormState }) {
-  if (state?.error) return <p className="text-sm text-red-600">{state.error}</p>;
-  if (state?.ok) return <p className="text-sm text-emerald-600">{state.ok}</p>;
+  if (state?.error) return <p role="alert" className="text-sm text-over">{state.error}</p>;
+  if (state?.ok) return <p role="status" className="text-sm text-ok">{state.ok}</p>;
   return null;
 }
 

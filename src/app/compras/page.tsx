@@ -2,7 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { addMonths, formatBRL, monthKey, parseMonth, shortDate } from "@/lib/money";
 import { categoryOf, listCategories } from "@/lib/reports";
-import { MonthPicker, PersonDot } from "@/components/ui";
+import { EmptyState, MonthPicker, PageTitle, PersonDot, PersonTag } from "@/components/ui";
 import {
   assignAction,
   setCategoryAction,
@@ -40,113 +40,165 @@ export default async function Compras({
     const active = (filtro === "pendentes") === onlyPending;
     const href = `/compras?month=${monthKey(month)}${filtro ? `&filtro=${filtro}` : ""}`;
     return (
-      <Link href={href} className={`rounded-md px-3 py-1.5 text-sm ${active ? "bg-zinc-900 text-white" : "hover:bg-zinc-100"}`}>
+      <Link
+        href={href}
+        aria-current={active ? "page" : undefined}
+        className={`rounded-full px-3.5 py-1.5 text-sm transition-colors ${active ? "bg-ink text-surface" : "text-ink-2 hover:text-ink"}`}
+      >
         {label}
       </Link>
     );
   };
+  const expenses = txs.filter((t) => t.type === "DEBIT" && !t.ignored);
+  const totalCents = expenses.reduce((sum, t) => sum + t.amountCents, 0);
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <MonthPicker month={month} basePath="/compras" />
-        <div className="flex gap-1">
+    <div className="space-y-6">
+      <PageTitle aside={<MonthPicker month={month} basePath="/compras" extra={onlyPending ? "&filtro=pendentes" : ""} />}>
+        Compras
+      </PageTitle>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex gap-1 rounded-full border border-line bg-surface p-1">
           {tab(null, "Todas")}
-          {tab("pendentes", "A classificar")}
+          {tab("pendentes", "Sem dono")}
         </div>
+        <p className="num text-sm text-ink-2">
+          {expenses.length} {expenses.length === 1 ? "compra" : "compras"}, {formatBRL(totalCents)}
+        </p>
       </div>
 
       {people.length === 0 && (
-        <div className="card text-sm">
-          Cadastre as pessoas em <Link className="underline" href="/configuracoes">Configurações</Link> para poder classificar.
-        </div>
+        <EmptyState action={<Link href="/configuracoes" className="btn-primary">Cadastrar pessoas</Link>}>
+          Para dizer de quem é cada compra, cadastre antes as pessoas que usam o cartão.
+        </EmptyState>
       )}
 
       <datalist id="categories">
         {categories.map((c) => <option key={c} value={c} />)}
       </datalist>
 
-      <div className="card divide-y divide-zinc-100 p-0">
-        {txs.length === 0 && <div className="p-5 text-sm text-zinc-500">Nenhuma compra neste mês.</div>}
-        {txs.map((t) => {
-          const isCredit = t.type === "CREDIT";
-          return (
-            <div key={t.id} className={`grid gap-3 p-4 md:grid-cols-[1fr_auto] ${t.ignored ? "opacity-50" : ""}`}>
-              <div className="min-w-0">
-                <div className="flex items-baseline gap-2">
-                  <span className="text-xs text-zinc-500 tabular-nums">{shortDate(t.date)}</span>
-                  <span className="truncate font-medium">{t.description}</span>
-                  {t.totalInstallments && t.totalInstallments > 1 && (
-                    <span className="text-xs text-zinc-500">{t.installmentNumber}/{t.totalInstallments}</span>
-                  )}
-                  {t.status === "PENDING" && <span className="rounded bg-zinc-100 px-1.5 text-xs text-zinc-600">pendente</span>}
+      {txs.length === 0 ? (
+        <EmptyState>
+          {onlyPending ? "Tudo classificado neste mês." : "Nenhuma compra nesta fatura."}
+        </EmptyState>
+      ) : (
+        <ul className="panel divide-y divide-line-soft">
+          {txs.map((t) => {
+            const isCredit = t.type === "CREDIT";
+            const card = t.cardNumber?.replace(/\D/g, "").slice(-4);
+            return (
+              <li key={t.id} className={`space-y-3 px-4 py-4 ${t.ignored ? "opacity-55" : ""}`}>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-baseline gap-2">
+                      <span className="truncate font-medium">{t.description}</span>
+                      {t.totalInstallments && t.totalInstallments > 1 && (
+                        <span className="num shrink-0 text-xs text-ink-2">
+                          {t.installmentNumber} de {t.totalInstallments}
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-2">
+                      <span className="num">{shortDate(t.date)}</span>
+                      {card && <span className="num">cartão {card}</span>}
+                      {t.status === "PENDING" && <span className="text-ink-3">Pendente</span>}
+                      {t.ignored && <span className="text-ink-3">Não conta nos limites</span>}
+                      {t.splits.map((s) => (
+                        <span key={s.id} className="inline-flex items-center gap-1">
+                          <PersonTag name={s.person.name} color={s.person.color} />
+                          {t.splits.length > 1 && <span className="num">{formatBRL(s.amountCents)}</span>}
+                        </span>
+                      ))}
+                      {t.assignment === "RULE" && <span className="text-ink-3">por regra</span>}
+                    </div>
+                  </div>
+                  <span className={`num shrink-0 font-medium ${isCredit ? "text-ok" : ""}`}>
+                    {isCredit ? "+" : ""}
+                    {formatBRL(t.amountCents)}
+                  </span>
                 </div>
-                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">
-                  <span>{t.account.name}</span>
-                  {t.cardNumber && <span>cartão final {t.cardNumber.replace(/\D/g, "").slice(-4)}</span>}
-                  {!isCredit && (
-                    <form action={setCategoryAction} className="flex items-center gap-1">
+
+                {!isCredit && (
+                  <Actions collapsed={t.splits.length > 0 || t.ignored}>
+                    <form action={setCategoryAction}>
                       <input type="hidden" name="txId" value={t.id} />
+                      <label className="sr-only" htmlFor={`cat-${t.id}`}>Categoria</label>
                       <input
+                        id={`cat-${t.id}`}
                         name="category"
                         list="categories"
                         defaultValue={t.categoryOverride ?? ""}
                         placeholder={categoryOf(t)}
-                        className="w-36 rounded border border-transparent bg-transparent px-1 hover:border-zinc-300 focus:border-zinc-400"
+                        className="input w-40 py-1 text-xs"
                       />
                     </form>
-                  )}
-                  {t.splits.map((s) => (
-                    <span key={s.id} className="inline-flex items-center gap-1">
-                      <PersonDot color={s.person.color} /> {s.person.name} {t.splits.length > 1 && formatBRL(s.amountCents)}
-                    </span>
-                  ))}
-                  {t.assignment === "RULE" && <span className="text-zinc-400">(por regra)</span>}
-                </div>
-              </div>
 
-              <div className="flex flex-wrap items-center justify-end gap-2">
-                <span className={`w-28 text-right font-semibold tabular-nums ${isCredit ? "text-emerald-600" : ""}`}>
-                  {isCredit ? "+" : ""}{formatBRL(t.amountCents)}
-                </span>
-                {!isCredit && people.length > 0 && (
-                  <>
-                    <form action={assignAction} className="flex items-center gap-1">
-                      <input type="hidden" name="txId" value={t.id} />
-                      {people.map((p) => (
-                        <button key={p.id} name="personId" value={p.id} className="btn gap-1" title={`É de ${p.name}`}>
-                          <PersonDot color={p.color} /> {p.name}
-                        </button>
-                      ))}
-                      <label className="ml-1 flex items-center gap-1 text-xs text-zinc-500" title="Cria uma regra para as próximas compras iguais">
-                        <input type="checkbox" name="remember" /> lembrar
-                      </label>
-                    </form>
-                    {people.length > 1 && (
-                      <form action={splitEquallyAction}>
-                        <input type="hidden" name="txId" value={t.id} />
-                        <button className="btn" title="Dividir igualmente">÷</button>
-                      </form>
+                    {people.length > 0 && (
+                      <>
+                        <form action={assignAction} className="flex flex-wrap items-center gap-1.5">
+                          <input type="hidden" name="txId" value={t.id} />
+                          {people.map((p) => {
+                            const owner = t.splits.length === 1 && t.splits[0].personId === p.id;
+                            return (
+                              <button
+                                key={p.id}
+                                name="personId"
+                                value={p.id}
+                                aria-pressed={owner}
+                                className={`btn py-1 text-xs ${owner ? "border-ink bg-ink text-surface hover:border-ink" : ""}`}
+                              >
+                                <PersonDot color={p.color} /> {p.name}
+                              </button>
+                            );
+                          })}
+                          <label className="flex items-center gap-1 text-xs text-ink-2" title="Cria uma regra para as próximas compras iguais">
+                            <input type="checkbox" name="remember" className="accent-[var(--color-brass)]" /> Lembrar
+                          </label>
+                        </form>
+                        {people.length > 1 && (
+                          <form action={splitEquallyAction}>
+                            <input type="hidden" name="txId" value={t.id} />
+                            <button className="btn py-1 text-xs">Dividir</button>
+                          </form>
+                        )}
+                      </>
                     )}
-                    {t.splits.length > 0 && (
-                      <form action={unassignAction}>
+
+                    <div className="ml-auto flex items-center gap-3 text-xs">
+                      {t.splits.length > 0 && (
+                        <form action={unassignAction}>
+                          <input type="hidden" name="txId" value={t.id} />
+                          <button className="text-ink-2 link">Desfazer</button>
+                        </form>
+                      )}
+                      <form action={toggleIgnoreAction}>
                         <input type="hidden" name="txId" value={t.id} />
-                        <button className="btn" title="Voltar para a classificar">↺</button>
+                        <button className="text-ink-2 link">{t.ignored ? "Voltar a contar" : "Não contar"}</button>
                       </form>
-                    )}
-                    <form action={toggleIgnoreAction}>
-                      <input type="hidden" name="txId" value={t.id} />
-                      <button className="btn" title={t.ignored ? "Voltar a contar" : "Não contar nos limites"}>
-                        {t.ignored ? "Contar" : "Ignorar"}
-                      </button>
-                    </form>
-                  </>
+                    </div>
+                  </Actions>
                 )}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
+  );
+}
+
+/** Compras já classificadas escondem as ações atrás de "Alterar" para a lista ficar leve. */
+function Actions({ collapsed, children }: { collapsed: boolean; children: React.ReactNode }) {
+  const row = <div className="flex flex-wrap items-center gap-2">{children}</div>;
+  if (!collapsed) return row;
+  return (
+    <details className="group">
+      <summary className="cursor-pointer list-none text-xs text-ink-2 link [&::-webkit-details-marker]:hidden">
+        <span className="group-open:hidden">Alterar</span>
+        <span className="hidden group-open:inline">Fechar</span>
+      </summary>
+      <div className="mt-3">{row}</div>
+    </details>
   );
 }

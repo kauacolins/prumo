@@ -1,23 +1,73 @@
 @import "tailwindcss";
 
+/*
+ * Prumo — tokens.
+ * Gesso (fundo), grafite (tinta), latão (o prumo: único acento), e três status
+ * reservados para limite: musgo (ok), âmbar (perto), tijolo (passou).
+ */
 @theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-plex), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-plex-condensed), var(--font-plex), ui-sans-serif, sans-serif;
+
+  --color-paper: #f2f3ef;
+  --color-surface: #fbfbf9;
+  --color-ink: #1e2a2f;
+  --color-ink-2: #5a676b;
+  --color-ink-3: #8a9497;
+  --color-line: #d8dbd4;
+  --color-line-soft: #e6e8e2;
+  --color-brass: #a8842f;
+  --color-brass-soft: #efe6cf;
+  --color-ok: #2e7a57;
+  --color-warn: #b86e0b;
+  --color-over: #b23e2a;
+}
+
+html {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-family: var(--font-sans);
+  font-feature-settings: "tnum" 0;
 }
 
-.card {
-  @apply rounded-xl border border-zinc-200 bg-white p-5;
+.num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
 }
-.btn {
-  @apply inline-flex items-center justify-center rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-zinc-100 disabled:opacity-50;
+
+:focus-visible {
+  outline: 2px solid var(--color-brass);
+  outline-offset: 2px;
 }
-.btn-primary {
-  @apply inline-flex items-center justify-center rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-700 disabled:opacity-50;
+
+/* Em @layer components: assim os utilitários (bg-*, border-*) conseguem sobrescrever. */
+@layer components {
+  /* Blocos: superfície clara sobre o gesso, separação por linha, sem sombra. */
+  .panel {
+    @apply rounded-2xl border border-line bg-surface;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-sm font-medium text-ink transition-colors hover:border-ink-3 disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg bg-ink px-3.5 py-1.5 text-sm font-medium text-surface transition-colors hover:bg-ink/85 disabled:opacity-50;
+  }
+  .input {
+    @apply rounded-lg border border-line bg-surface px-2.5 py-1.5 text-sm text-ink placeholder:text-ink-3 focus:border-ink-2 focus:outline-none;
+  }
+  .link {
+    @apply underline decoration-line underline-offset-4 hover:decoration-ink;
+  }
 }
-.input {
-  @apply rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-sm;
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
 }

@@ -84,7 +84,12 @@ export async function getHomeCards() {
 
 export async function getRecentTransactions(accountId: string | null, take = 20) {
   return prisma.transaction.findMany({
-    where: { account: { type: "CREDIT" }, ...(accountId ? { accountId } : {}) },
+    where: {
+      account: { type: "CREDIT" },
+      // Parcelas futuras já vêm da Pluggy com data adiante; "últimas" é só até hoje.
+      date: { lt: new Date(startOfToday().getTime() + DAY) },
+      ...(accountId ? { accountId } : {}),
+    },
     include: {
       account: { select: { id: true, name: true } },
       splits: { include: { person: true } },

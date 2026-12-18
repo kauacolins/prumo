@@ -2,8 +2,10 @@ import { prisma } from "@/lib/prisma";
 import { formatBRL } from "@/lib/money";
 import { listCategories } from "@/lib/reports";
 import { knownItemIds } from "@/lib/sync";
-import { PersonDot } from "@/components/ui";
+import { PageTitle, PersonDot } from "@/components/ui";
 import { ChangePasswordForm } from "@/components/auth-forms";
+import { auth } from "@/auth";
+import { logoutAction } from "../auth-actions";
 import {
   addItemAction,
   createPersonAction,
@@ -18,6 +20,7 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function Configuracoes() {
+  const session = await auth();
   const [people, rules, budgets, items, envItemIds, categories, cardNumbers] = await Promise.all([
     prisma.person.findMany({ orderBy: [{ isMe: "desc" }, { createdAt: "asc" }] }),
     prisma.assignmentRule.findMany({ include: { person: true }, orderBy: { createdAt: "asc" } }),
@@ -33,141 +36,188 @@ export default async function Configuracoes() {
   ]);
   const pendingItemIds = envItemIds.filter((id) => !items.some((i) => i.id === id));
 
+  const finals = cardNumbers.map((c) => c.cardNumber!.replace(/\D/g, "").slice(-4));
+
   return (
     <div className="space-y-6">
+      <PageTitle>Ajustes</PageTitle>
+
       <datalist id="categories">
         {categories.map((c) => <option key={c} value={c} />)}
       </datalist>
 
-      {/* ---------- Pessoas ---------- */}
-      <section className="card space-y-3">
-        <h2 className="font-semibold">Pessoas que usam o cartão</h2>
-        <ul className="space-y-1 text-sm">
+      <Group title="Pessoas" description="Quem usa o cartão. Marque qual delas é você para ver a sua parte no Início.">
+        <Rows empty="Ninguém cadastrado ainda.">
           {people.map((p) => (
-            <li key={p.id} className="flex items-center justify-between">
-              <span className="flex items-center gap-2"><PersonDot color={p.color} /> {p.name} {p.isMe && <span className="text-zinc-400">(você)</span>}</span>
-              <form action={deletePersonAction}>
-                <input type="hidden" name="id" value={p.id} />
-                <button className="text-xs text-red-600 hover:underline">remover</button>
-              </form>
-            </li>
+            <Row key={p.id} remove={{ action: deletePersonAction, name: "id", value: p.id, label: `Remover ${p.name}` }}>
+              <PersonDot color={p.color} /> {p.name}
+              {p.isMe && <span className="text-xs text-ink-3">você</span>}
+            </Row>
           ))}
-        </ul>
+        </Rows>
         <form action={createPersonAction} className="flex flex-wrap items-center gap-2">
-          <input name="name" placeholder="Nome" className="input" required />
-          <input name="color" type="color" defaultValue="#6366f1" className="h-8 w-10 rounded border border-zinc-300" />
-          <label className="flex items-center gap-1 text-sm"><input type="checkbox" name="isMe" /> sou eu</label>
-          <button className="btn-primary">Adicionar</button>
+          <input name="name" placeholder="Nome" aria-label="Nome" className="input flex-1 sm:flex-none" required />
+          <input name="color" type="color" defaultValue="#24504f" aria-label="Cor" className="h-8 w-10 cursor-pointer rounded-lg border border-line bg-surface p-0.5" />
+          <label className="flex items-center gap-1.5 text-sm text-ink-2">
+            <input type="checkbox" name="isMe" className="accent-[var(--color-brass)]" /> Sou eu
+          </label>
+          <button className="btn-primary">Adicionar pessoa</button>
         </form>
-      </section>
+      </Group>
 
-      {/* ---------- Limites ---------- */}
-      <section className="card space-y-3">
-        <h2 className="font-semibold">Limites mensais</h2>
-        <p className="text-sm text-zinc-500">Sem categoria = limite total da pessoa no mês. Vale para todo mês até você mudar.</p>
-        <ul className="space-y-1 text-sm">
+      <Group
+        title="Limites"
+        description="Quanto cada pessoa pode gastar por mês. Sem categoria, vale para tudo. O limite se repete todo mês."
+      >
+        <Rows empty="Nenhum limite definido.">
           {budgets.map((b) => (
-            <li key={b.id} className="flex items-center justify-between">
-              <span className="flex items-center gap-2">
-                <PersonDot color={b.person.color} /> {b.person.name} · {b.category ?? "Total"} · <strong>{formatBRL(b.amountCents)}</strong>
-              </span>
-              <form action={deleteBudgetAction}>
-                <input type="hidden" name="id" value={b.id} />
-                <button className="text-xs text-red-600 hover:underline">remover</button>
-              </form>
-            </li>
+            <Row key={b.id} remove={{ action: deleteBudgetAction, name: "id", value: b.id, label: "Remover limite" }}>
+              <PersonDot color={b.person.color} />
+              <span>{b.person.name}</span>
+              <span className="text-ink-2">{b.category ?? "Total do mês"}</span>
+              <span className="num ml-auto font-medium">{formatBRL(b.amountCents)}</span>
+            </Row>
           ))}
-        </ul>
+        </Rows>
         {people.length > 0 && (
           <form action={saveBudgetAction} className="flex flex-wrap items-center gap-2">
             <PersonSelect people={people} />
-            <input name="category" list="categories" placeholder="Categoria (vazio = total)" className="input" />
-            <input name="amount" placeholder="R$ 1.500,00" className="input w-32" required />
+            <input name="category" list="categories" placeholder="Categoria (opcional)" aria-label="Categoria" className="input" />
+            <input name="amount" inputMode="decimal" placeholder="1.500,00" aria-label="Valor do limite" className="input num w-28" required />
             <button className="btn-primary">Salvar limite</button>
           </form>
         )}
-      </section>
+      </Group>
 
-      {/* ---------- Regras ---------- */}
-      <section className="card space-y-3">
-        <h2 className="font-semibold">Regras automáticas</h2>
-        <p className="text-sm text-zinc-500">
-          Classificam sozinhas as compras novas. Final do cartão tem prioridade (ex.: cartão adicional = outra pessoa).
-          {cardNumbers.length > 0 && (
-            <> Finais vistos nas suas compras: {cardNumbers.map((c) => c.cardNumber!.replace(/\D/g, "").slice(-4)).join(", ")}.</>
-          )}
-        </p>
-        <ul className="space-y-1 text-sm">
+      <Group
+        title="Regras automáticas"
+        description={
+          <>
+            Dizem sozinhas de quem é cada compra nova. A regra pelo final do cartão vale antes da regra por descrição.
+            {finals.length > 0 && (
+              <> Finais que aparecem nas suas compras: <span className="num font-medium text-ink">{finals.join(", ")}</span>.</>
+            )}
+          </>
+        }
+      >
+        <Rows empty="Nenhuma regra ainda.">
           {rules.map((r) => (
-            <li key={r.id} className="flex items-center justify-between">
-              <span className="flex items-center gap-2">
-                {r.kind === "CARD" ? `Cartão final ${r.pattern}` : `Descrição contém “${r.pattern}”`} →
-                <PersonDot color={r.person.color} /> {r.person.name}
-                {r.category && <span className="text-zinc-500">· {r.category}</span>}
-              </span>
-              <form action={deleteRuleAction}>
-                <input type="hidden" name="id" value={r.id} />
-                <button className="text-xs text-red-600 hover:underline">remover</button>
-              </form>
-            </li>
+            <Row key={r.id} remove={{ action: deleteRuleAction, name: "id", value: r.id, label: "Remover regra" }}>
+              <span className="text-ink-2">{r.kind === "CARD" ? "Cartão final" : "Descrição com"}</span>
+              <span className="num font-medium">{r.kind === "CARD" ? r.pattern : `“${r.pattern}”`}</span>
+              <span className="text-ink-3">vai para</span>
+              <PersonDot color={r.person.color} /> {r.person.name}
+              {r.category && <span className="text-ink-2">em {r.category}</span>}
+            </Row>
           ))}
-        </ul>
+        </Rows>
         {people.length > 0 && (
           <form action={createRuleAction} className="flex flex-wrap items-center gap-2">
-            <select name="kind" className="input">
+            <select name="kind" aria-label="Tipo de regra" className="input">
               <option value="CARD">Final do cartão</option>
               <option value="DESCRIPTION">Descrição contém</option>
             </select>
-            <input name="pattern" placeholder="1234 ou IFOOD" className="input" required />
+            <input name="pattern" placeholder="1234 ou IFOOD" aria-label="Final ou texto" className="input w-36" required />
             <PersonSelect people={people} />
-            <input name="category" list="categories" placeholder="Categoria (opcional)" className="input" />
+            <input name="category" list="categories" placeholder="Categoria (opcional)" aria-label="Categoria" className="input" />
             <button className="btn-primary">Criar regra</button>
           </form>
         )}
-      </section>
+      </Group>
 
-      {/* ---------- Conta ---------- */}
-      <section className="card space-y-3">
-        <h2 className="font-semibold">Sua conta</h2>
-        <ChangePasswordForm />
-      </section>
-
-      {/* ---------- Conexões ---------- */}
-      <section className="card space-y-3">
-        <h2 className="font-semibold">Conexões (MeuPluggy)</h2>
-        <ul className="space-y-2 text-sm">
+      <Group title="Conexões com o banco" description="Os bancos ligados pelo MeuPluggy. O código vem do Pluggy Dashboard.">
+        <Rows empty="Nenhum banco conectado.">
           {items.map((it) => (
-            <li key={it.id} className="flex items-start justify-between gap-4">
-              <div>
-                <div><strong>{it.connectorName ?? "Conexão"}</strong> · {it.status ?? "?"} <code className="text-xs text-zinc-400">{it.id}</code></div>
-                <div className="text-xs text-zinc-500">
-                  {it.accounts.map((a) => `${a.name} (${a.type === "CREDIT" ? "cartão" : "conta"})`).join(" · ") || "nenhuma conta ainda"}
+            <Row key={it.id} remove={{ action: removeItemAction, name: "itemId", value: it.id, label: "Remover conexão" }}>
+              <div className="min-w-0">
+                <div className="font-medium">{it.connectorName ?? "Conexão"}</div>
+                <div className="text-xs text-ink-2">
+                  {it.accounts.map((a) => a.name).join(", ") || "Nenhuma conta ainda"}
                 </div>
               </div>
-              <form action={removeItemAction}>
-                <input type="hidden" name="itemId" value={it.id} />
-                <button className="text-xs text-red-600 hover:underline">remover</button>
-              </form>
-            </li>
+            </Row>
           ))}
           {pendingItemIds.map((id) => (
-            <li key={id} className="text-zinc-500">
-              <code className="text-xs">{id}</code> está no .env e ainda não foi sincronizado. Use “Sincronizar agora” no painel.
+            <li key={id} className="py-3 text-sm text-ink-2">
+              Há uma conexão no .env que ainda não foi sincronizada. Use Sincronizar agora, em Limites.
             </li>
           ))}
-        </ul>
+        </Rows>
         <form action={addItemAction} className="flex flex-wrap items-center gap-2">
-          <input name="itemId" placeholder="itemId da Pluggy" className="input w-80 font-mono" required />
-          <button className="btn-primary">Adicionar e sincronizar</button>
+          <input name="itemId" placeholder="Código da conexão (itemId)" aria-label="Código da conexão" className="input num min-w-0 flex-1" required />
+          <button className="btn-primary">Conectar</button>
         </form>
-      </section>
+      </Group>
+
+      <Group
+        title="Sua conta"
+        description={session?.user?.email}
+        aside={
+          <form action={logoutAction}>
+            <button className="btn">Sair</button>
+          </form>
+        }
+      >
+        <ChangePasswordForm />
+      </Group>
     </div>
+  );
+}
+
+function Group({
+  title,
+  description,
+  aside,
+  children,
+}: {
+  title: string;
+  description?: React.ReactNode;
+  aside?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="panel space-y-4 p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="font-semibold">{title}</h2>
+          {description && <p className="mt-1 max-w-prose text-sm text-ink-2">{description}</p>}
+        </div>
+        {aside}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Rows({ children, empty }: { children: React.ReactNode[]; empty: string }) {
+  const hasItems = children.flat().some(Boolean);
+  if (!hasItems) return <p className="text-sm text-ink-3">{empty}</p>;
+  return <ul className="divide-y divide-line-soft border-y border-line-soft">{children}</ul>;
+}
+
+function Row({
+  children,
+  remove,
+}: {
+  children: React.ReactNode;
+  remove: { action: (fd: FormData) => Promise<void>; name: string; value: string; label: string };
+}) {
+  return (
+    <li className="flex items-center justify-between gap-3 py-2.5 text-sm">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">{children}</div>
+      <form action={remove.action}>
+        <input type="hidden" name={remove.name} value={remove.value} />
+        <button className="text-xs text-ink-3 hover:text-over" aria-label={remove.label}>
+          Remover
+        </button>
+      </form>
+    </li>
   );
 }
 
 function PersonSelect({ people }: { people: { id: string; name: string }[] }) {
   return (
-    <select name="personId" className="input" required>
+    <select name="personId" aria-label="Pessoa" className="input" required>
       {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
     </select>
   );

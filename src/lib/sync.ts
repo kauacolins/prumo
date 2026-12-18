@@ -124,17 +124,18 @@ export async function upsertTransactions(account: AccountForCompetence, txs: plu
     (await prisma.bill.findMany({ where: { id: { in: billIds } } })).map((b) => [b.id, b]),
   );
 
-  for (const t of txs) {
+  const closeDay = account.type === "CREDIT" ? await inferCloseDay(account.id) : null;
+
+  const rows = txs.map((t) => {
     const meta = t.creditCardMetadata ?? {};
     const date = new Date(t.date);
     const bill = meta.billId ? bills.get(meta.billId) : undefined;
-    const amountCents = toCents(t.amount) ?? 0;
-
-    const data = {
+    return {
+      id: t.id,
       accountId: account.id,
       date,
       description: t.description,
-      amountCents,
+      amountCents: toCents(t.amount) ?? 0,
       type: t.type,
       status: t.status,
       pluggyCategory: t.category ?? null,
@@ -143,24 +144,54 @@ export async function upsertTransactions(account: AccountForCompetence, txs: plu
       installmentNumber: meta.installmentNumber ?? null,
       totalInstallments: meta.totalInstallments ?? null,
       billId: bill ? bill.id : null,
-      competence: competenceFor(account, date, bill?.dueDate),
+      competence: competenceFor(account, date, bill?.dueDate, closeDay),
     };
+  });
 
-    const existing = await prisma.transaction.findUnique({
-      where: { id: t.id },
-      select: { amountCents: true, splits: true },
-    });
-    if (!existing) {
-      await prisma.transaction.create({ data: { id: t.id, ...data } });
-      continue;
-    }
-    await prisma.transaction.update({ where: { id: t.id }, data });
+  // Uma consulta para saber o que já existe (em vez de uma por transação: o banco pode estar longe).
+  const existing = new Map<string, Awaited<ReturnType<typeof findExisting>>[number]>();
+  for (let i = 0; i < rows.length; i += 1000) {
+    for (const e of await findExisting(rows.slice(i, i + 1000).map((r) => r.id))) existing.set(e.id, e);
+  }
+
+  // Novas: em lote.
+  const fresh = rows.filter((r) => !existing.has(r.id));
+  for (let i = 0; i < fresh.length; i += 500) {
+    await prisma.transaction.createMany({ data: fresh.slice(i, i + 500), skipDuplicates: true });
+  }
+
+  // Existentes: só atualiza o que mudou de fato.
+  for (const r of rows) {
+    const old = existing.get(r.id);
+    if (!old || !hasChanged(old, r)) continue;
+    const { id, ...data } = r;
+    await prisma.transaction.update({ where: { id }, data });
 
     // Valor mudou (ex.: pendente -> confirmada com IOF): reescala a divisão proporcionalmente.
-    if (existing.amountCents !== amountCents && existing.splits.length && existing.amountCents > 0) {
-      await rescaleSplits(existing.splits, existing.amountCents, amountCents);
+    if (old.amountCents !== r.amountCents && old.splits.length && old.amountCents > 0) {
+      await rescaleSplits(old.splits, old.amountCents, r.amountCents);
     }
   }
+}
+
+const COMPARED_FIELDS = [
+  "accountId", "description", "amountCents", "type", "status", "pluggyCategory", "merchantName",
+  "cardNumber", "installmentNumber", "totalInstallments", "billId",
+] as const;
+
+function findExisting(ids: string[]) {
+  return prisma.transaction.findMany({
+    where: { id: { in: ids } },
+    include: { splits: { select: { id: true, amountCents: true } } },
+  });
+}
+
+type Comparable = { date: Date; competence: Date } & { [K in (typeof COMPARED_FIELDS)[number]]: unknown };
+
+function hasChanged(old: Comparable, row: Comparable) {
+  if (old.date.getTime() !== row.date.getTime()) return true;
+  if (old.competence.getTime() !== row.competence.getTime()) return true;
+  return COMPARED_FIELDS.some((f) => old[f] !== row[f]);
 }
 
 function competenceFor(

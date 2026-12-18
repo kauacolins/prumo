@@ -22,6 +22,8 @@ model User {
 model PluggyItem {
   id               String    @id
   connectorName    String?
+  /// Cor da instituição na Pluggy (connector.primaryColor), em hex sem #.
+  primaryColor     String?
   status           String?
   executionStatus  String?
   errorCode        String?
@@ -46,6 +48,11 @@ model Account {
   balanceCents        Int?
   creditLimitCents    Int?
   availableLimitCents Int?
+  brand               String? // VISA | MASTERCARD | ELO ... (creditData.brand)
+  level               String? // GOLD | PLATINUM | BLACK ... (creditData.level)
+  /// Personalização feita em Ajustes (sobrepõe nome e cor vindos do banco).
+  displayName         String?
+  color               String?
   closeDate           DateTime? // fechamento da fatura atual
   dueDate             DateTime? // vencimento da fatura atual
   updatedAt           DateTime      @updatedAt

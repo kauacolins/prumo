@@ -33,13 +33,10 @@ export function StatusTag({ status, children }: { status: LimitStatus; children?
   );
 }
 
-// ---------- Prumo: medidor de gasto x limite em forma de régua ----------
+// ---------- Barra de gasto x limite ----------
 
-/**
- * Régua de 0 a 100% do limite. Marcações a cada 10%, a zona de atenção (80–100%) marcada na régua,
- * e o prumo de latão pendurado na posição do gasto. Acima de 100% o prumo encosta no fim.
- */
-export function PlumbMeter({
+/** Barra arredondada de 0 a 100% do limite; a cor segue o status (ok, perto, passou). */
+export function ProgressBar({
   spentCents,
   limitCents,
   size = "lg",
@@ -52,9 +49,6 @@ export function PlumbMeter({
 }) {
   const ratio = limitCents > 0 ? spentCents / limitCents : 0;
   const status = statusOf(ratio);
-  const pos = Math.min(ratio, 1) * 100;
-  const lg = size === "lg";
-
   return (
     <div
       role="meter"
@@ -63,38 +57,9 @@ export function PlumbMeter({
       aria-valuemax={limitCents / 100}
       aria-valuenow={spentCents / 100}
       aria-valuetext={`${formatBRL(spentCents)} de ${formatBRL(limitCents)} (${Math.round(ratio * 100)}%)`}
-      className={`relative ${lg ? "h-14" : "h-7"}`}
+      className={`my-2 overflow-hidden rounded-full bg-line-soft ${size === "lg" ? "h-3" : "h-2"}`}
     >
-      {/* prumo: fio + peso */}
-      <div
-        className="absolute top-0 z-10 flex -translate-x-1/2 flex-col items-center"
-        style={{ left: `${pos}%`, height: lg ? "2.25rem" : "1.1rem" }}
-        aria-hidden
-      >
-        <div className="w-px flex-1 bg-ink/60" />
-        <svg viewBox="0 0 10 14" className={lg ? "h-3.5 w-2.5" : "h-2.5 w-2"} fill="var(--color-brass)">
-          <path d="M5 14 0.6 5.2A4.9 4.9 0 0 1 5 0a4.9 4.9 0 0 1 4.4 5.2Z" />
-        </svg>
-      </div>
-
-      {/* trilho + preenchimento */}
-      <div className={`absolute inset-x-0 overflow-hidden rounded-full bg-line-soft ${lg ? "top-9 h-2" : "top-[1.15rem] h-1.5"}`}>
-        <div className={`h-full rounded-full ${STATUS[status].bg}`} style={{ width: `${pos}%` }} />
-      </div>
-
-      {/* régua */}
-      {lg && (
-        <div className="absolute inset-x-0 top-11.5 h-2" aria-hidden>
-          <div className="absolute inset-y-0 left-[80%] right-0 bg-brass-soft" />
-          {Array.from({ length: 11 }, (_, i) => (
-            <span
-              key={i}
-              className={`absolute top-0 w-px bg-ink-3 ${i % 5 === 0 ? "h-2" : "h-1"}`}
-              style={{ left: `${i * 10}%` }}
-            />
-          ))}
-        </div>
-      )}
+      <div className={`h-full rounded-full ${STATUS[status].bg}`} style={{ width: `${Math.min(ratio, 1) * 100}%` }} />
     </div>
   );
 }
@@ -132,7 +97,7 @@ export function LimitLine({
           {formatBRL(spentCents)} <span className="text-ink-3">de {formatBRL(limitCents)}</span>
         </span>
       </div>
-      <PlumbMeter spentCents={spentCents} limitCents={limitCents} size={size} label={label} />
+      <ProgressBar spentCents={spentCents} limitCents={limitCents} size={size} label={label} />
       <div className="mt-1 flex items-center justify-between gap-3">
         <StatusTag status={status}>
           {status === "over" ? `Passou ${formatBRL(-left)}` : `Sobram ${formatBRL(left)}`}
@@ -172,7 +137,7 @@ function Chevron({ dir }: { dir: "left" | "right" }) {
 // ---------- Pequenos ----------
 
 export function PersonDot({ color }: { color: string }) {
-  return <span className="inline-block size-2.5 shrink-0 rounded-full ring-2 ring-surface" style={{ backgroundColor: color }} />;
+  return <span className="inline-block size-2.5 shrink-0 rounded-full" style={{ backgroundColor: color }} />;
 }
 
 export function PersonTag({ name, color }: { name: string; color: string }) {
@@ -187,7 +152,7 @@ export function PersonTag({ name, color }: { name: string; color: string }) {
 export function PageTitle({ children, aside }: { children: React.ReactNode; aside?: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h1 className="font-display text-2xl font-semibold tracking-tight">{children}</h1>
+      <h1 className="text-2xl font-bold tracking-tight">{children}</h1>
       {aside}
     </div>
   );
@@ -196,7 +161,7 @@ export function PageTitle({ children, aside }: { children: React.ReactNode; asid
 export function SectionTitle({ children, aside }: { children: React.ReactNode; aside?: React.ReactNode }) {
   return (
     <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-      <h2 className="font-semibold">{children}</h2>
+      <h2 className="text-lg font-bold tracking-tight">{children}</h2>
       {aside}
     </div>
   );

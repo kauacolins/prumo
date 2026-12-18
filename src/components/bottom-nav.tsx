@@ -33,7 +33,7 @@ const items = [
   { href: "/configuracoes", label: "Ajustes", icon: icon.settings },
 ];
 
-/** Barra de navegação inferior, flutuante, no estilo de app. */
+/** Barra de navegação inferior: flutuante, branca e em pílula. */
 export function BottomNav() {
   const pathname = usePathname();
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
@@ -43,7 +43,7 @@ export function BottomNav() {
       aria-label="Navegação principal"
       className="fixed inset-x-0 bottom-0 z-50 px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] pointer-events-none"
     >
-      <ul className="pointer-events-auto mx-auto flex max-w-sm items-stretch justify-between gap-1 rounded-[1.75rem] bg-ink/95 p-1.5 shadow-xl shadow-ink/25 backdrop-blur-md">
+      <ul className="pointer-events-auto mx-auto flex max-w-sm items-stretch justify-between gap-1 rounded-full bg-surface p-1.5 shadow-[0_10px_30px_-8px_rgb(17_17_20/0.25)] ring-1 ring-line backdrop-blur-md">
         {items.map((item) => {
           const active = isActive(item.href);
           return (
@@ -51,16 +51,13 @@ export function BottomNav() {
               <Link
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={`relative flex flex-col items-center gap-0.5 rounded-[1.35rem] px-2 py-2 text-[11px] font-medium transition-colors ${
-                  active ? "bg-surface/10 text-surface" : "text-surface/55 hover:text-surface"
+                className={`relative flex flex-col items-center gap-0.5 rounded-full px-2 py-2 text-[11px] font-semibold transition-colors ${
+                  active ? "bg-paper text-ink" : "text-ink-3 hover:text-ink"
                 }`}
               >
-                {active && (
-                  <span className="absolute top-1 h-1 w-1 rounded-full bg-brass" aria-hidden />
-                )}
                 <svg
                   viewBox="0 0 24 24"
-                  className="mt-1 size-5"
+                  className={`mt-0.5 size-5 ${active ? "text-accent" : ""}`}
                   fill="none"
                   stroke="currentColor"
                   strokeWidth={1.8}

@@ -1,12 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Sans, IBM_Plex_Sans_Condensed } from "next/font/google";
+import { Inter } from "next/font/google";
 import "./globals.css";
 import { auth } from "@/auth";
 import { BottomNav } from "@/components/bottom-nav";
 
-// Plex: desenho de instrumento técnico, com algarismos tabulares bons para dinheiro.
-const plex = IBM_Plex_Sans({ variable: "--font-plex", subsets: ["latin"], weight: ["400", "500", "600"] });
-const plexCondensed = IBM_Plex_Sans_Condensed({ variable: "--font-plex-condensed", subsets: ["latin"], weight: ["500", "600"] });
+// Inter: a fonte do design base. Tem algarismos tabulares (classe .num) bons para dinheiro.
+const inter = Inter({ variable: "--font-inter", subsets: ["latin"], weight: ["400", "500", "600", "700", "800"] });
 
 export const metadata: Metadata = {
   title: "Prumo",
@@ -14,15 +13,15 @@ export const metadata: Metadata = {
 };
 
 // viewport-fit=cover libera o env(safe-area-inset-bottom) usado pela barra no iPhone.
-export const viewport: Viewport = { viewportFit: "cover", themeColor: "#f2f3ef" };
+export const viewport: Viewport = { viewportFit: "cover", themeColor: "#f4f4f7" };
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const session = await auth();
   return (
     <html lang="pt-BR">
-      <body className={`${plex.variable} ${plexCondensed.variable} antialiased bg-paper text-ink`}>
+      <body className={`${inter.variable} antialiased bg-paper text-ink`}>
         <main
-          className={`mx-auto max-w-3xl px-4 pt-6 sm:pt-10 ${session?.user ? "pb-[calc(env(safe-area-inset-bottom)+7rem)]" : ""}`}
+          className={`mx-auto max-w-2xl px-5 pt-6 sm:pt-10 ${session?.user ? "pb-[calc(env(safe-area-inset-bottom)+7rem)]" : ""}`}
         >
           {children}
         </main>

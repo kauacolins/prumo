@@ -66,6 +66,7 @@ export async function syncItem(itemId: string) {
 function itemData(item: pluggy.PluggyItem) {
   return {
     connectorName: item.connector?.name ?? null,
+    primaryColor: item.connector?.primaryColor?.replace(/^#/, "") || null,
     status: item.status ?? null,
     executionStatus: item.executionStatus ?? null,
     errorCode: item.error?.code ?? null,
@@ -81,6 +82,8 @@ async function syncAccount(itemId: string, acc: pluggy.PluggyAccount, since: Dat
     subtype: acc.subtype ?? null,
     name: acc.marketingName || acc.name,
     number: acc.number ?? null,
+    brand: acc.creditData?.brand ?? null,
+    level: acc.creditData?.level ?? null,
     balanceCents: acc.balance == null ? null : Math.round(acc.balance * 100),
     creditLimitCents: toCents(acc.creditData?.creditLimit),
     availableLimitCents: toCents(acc.creditData?.availableCreditLimit),

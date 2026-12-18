@@ -56,9 +56,9 @@ export default async function Limites({ searchParams }: { searchParams: Promise<
           <Figure key={p.person.id} label={p.person.name} value={formatBRL(p.total.spentCents)} color={p.person.color} />
         ))}
         {summary.unassignedCount > 0 && (
-          <Link href={`/compras?month=${monthKey(month)}&filtro=pendentes`} className="block flex-1 px-4 py-3.5 hover:bg-brass-soft/40">
+          <Link href={`/compras?month=${monthKey(month)}&filtro=pendentes`} className="block flex-1 px-4 py-3.5 hover:bg-accent-soft/40">
             <div className="text-xs text-ink-2">Sem dono ({summary.unassignedCount})</div>
-            <div className="num font-display text-xl font-semibold text-brass">{formatBRL(summary.unassignedCents)}</div>
+            <div className="num font-display text-xl font-semibold text-accent">{formatBRL(summary.unassignedCents)}</div>
           </Link>
         )}
       </section>

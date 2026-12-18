@@ -31,7 +31,11 @@ export type HomeCard = Awaited<ReturnType<typeof getHomeCards>>["cards"][number]
 export async function getHomeCards() {
   const today = startOfToday();
   const [accounts, me] = await Promise.all([
-    prisma.account.findMany({ where: { type: "CREDIT" }, orderBy: { name: "asc" } }),
+    prisma.account.findMany({
+      where: { type: "CREDIT" },
+      include: { item: { select: { connectorName: true, primaryColor: true } } },
+      orderBy: { name: "asc" },
+    }),
     prisma.person.findFirst({ where: { isMe: true } }),
   ]);
 
@@ -62,7 +66,12 @@ export async function getHomeCards() {
           : null;
       return {
         id: acc.id,
-        name: acc.name,
+        name: acc.displayName || acc.name,
+        bank: acc.item.connectorName,
+        brand: acc.brand,
+        level: acc.level,
+        /** Cor escolhida em Ajustes, senão a cor do banco na Pluggy, senão null (o cartão usa um tom neutro). */
+        color: acc.color || (acc.item.primaryColor ? `#${acc.item.primaryColor}` : null),
         lastDigits: acc.number?.replace(/\D/g, "").slice(-4) || null,
         nextDue,
         nextClose,

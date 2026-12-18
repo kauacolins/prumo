@@ -8,7 +8,7 @@ export type PluggyItem = {
   id: string;
   status?: string;
   executionStatus?: string;
-  connector?: { name?: string };
+  connector?: { name?: string; primaryColor?: string | null };
   lastUpdatedAt?: string | null;
   consentExpiresAt?: string | null;
   error?: { code?: string; message?: string } | null;
@@ -24,6 +24,8 @@ export type PluggyAccount = {
   number?: string | null;
   balance?: number | null;
   creditData?: {
+    level?: string | null;
+    brand?: string | null;
     creditLimit?: number | null;
     availableCreditLimit?: number | null;
     balanceCloseDate?: string | null;

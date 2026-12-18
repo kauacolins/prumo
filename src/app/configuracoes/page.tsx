@@ -15,6 +15,7 @@ import {
   deleteRuleAction,
   removeItemAction,
   saveBudgetAction,
+  updateCardAction,
 } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -59,7 +60,7 @@ export default async function Configuracoes() {
           <input name="name" placeholder="Nome" aria-label="Nome" className="input flex-1 sm:flex-none" required />
           <input name="color" type="color" defaultValue="#24504f" aria-label="Cor" className="h-8 w-10 cursor-pointer rounded-lg border border-line bg-surface p-0.5" />
           <label className="flex items-center gap-1.5 text-sm text-ink-2">
-            <input type="checkbox" name="isMe" className="accent-[var(--color-brass)]" /> Sou eu
+            <input type="checkbox" name="isMe" className="accent-[var(--color-accent)]" /> Sou eu
           </label>
           <button className="btn-primary">Adicionar pessoa</button>
         </form>
@@ -123,6 +124,51 @@ export default async function Configuracoes() {
             <button className="btn-primary">Criar regra</button>
           </form>
         )}
+      </Group>
+
+      <Group title="Cartões" description="Nome e cor de cada cartão no Início. Sem cor escolhida, vale a cor do banco.">
+        <Rows empty="Os cartões aparecem aqui depois da primeira sincronização.">
+          {items.flatMap((it) =>
+            it.accounts
+              .filter((a) => a.type === "CREDIT")
+              .map((a) => {
+                const bankColor = it.primaryColor ? `#${it.primaryColor}` : null;
+                return (
+                  <li key={a.id} className="py-3">
+                    <form action={updateCardAction} className="flex flex-wrap items-center gap-2">
+                      <input type="hidden" name="accountId" value={a.id} />
+                      {!a.color && <input type="hidden" name="defaultColor" value={bankColor ?? "#141417"} />}
+                      <span
+                        className="size-8 shrink-0 rounded-xl"
+                        style={{ backgroundColor: a.color ?? bankColor ?? "#141417" }}
+                        aria-hidden
+                      />
+                      <input
+                        name="displayName"
+                        defaultValue={a.displayName ?? ""}
+                        placeholder={a.name}
+                        aria-label={`Nome do cartão ${a.name}`}
+                        className="input min-w-0 flex-1"
+                      />
+                      <input
+                        name="color"
+                        type="color"
+                        defaultValue={a.color ?? bankColor ?? "#141417"}
+                        aria-label="Cor do cartão"
+                        className="h-9 w-11 cursor-pointer rounded-xl border border-line bg-surface p-0.5"
+                      />
+                      {a.color && (
+                        <label className="flex items-center gap-1.5 text-xs text-ink-2">
+                          <input type="checkbox" name="bankColor" className="accent-[var(--color-accent)]" /> cor do banco
+                        </label>
+                      )}
+                      <button className="btn">Salvar</button>
+                    </form>
+                  </li>
+                );
+              }),
+          )}
+        </Rows>
       </Group>
 
       <Group title="Conexões com o banco" description="Os bancos ligados pelo MeuPluggy. O código vem do Pluggy Dashboard.">

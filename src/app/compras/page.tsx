@@ -153,7 +153,7 @@ export default async function Compras({
                             );
                           })}
                           <label className="flex items-center gap-1 text-xs text-ink-2" title="Cria uma regra para as próximas compras iguais">
-                            <input type="checkbox" name="remember" className="accent-[var(--color-brass)]" /> Lembrar
+                            <input type="checkbox" name="remember" className="accent-[var(--color-accent)]" /> Lembrar
                           </label>
                         </form>
                         {people.length > 1 && (

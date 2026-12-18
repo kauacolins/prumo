@@ -182,3 +182,21 @@ export async function setCategoryAction(fd: FormData) {
   });
   done();
 }
+
+// ---------- Cartões ----------
+
+/** Apelido e cor do cartão (vazio volta para o nome e a cor do banco). */
+export async function updateCardAction(fd: FormData) {
+  await requireUser();
+  const color = str(fd, "color");
+  // Sem mudar a cor (o seletor sempre envia um valor), segue valendo a cor do banco.
+  const useBankColor = fd.get("bankColor") === "on" || color.toLowerCase() === str(fd, "defaultColor").toLowerCase();
+  await prisma.account.update({
+    where: { id: str(fd, "accountId") },
+    data: {
+      displayName: str(fd, "displayName") || null,
+      color: useBankColor || !/^#[0-9a-f]{6}$/i.test(color) ? null : color,
+    },
+  });
+  done();
+}

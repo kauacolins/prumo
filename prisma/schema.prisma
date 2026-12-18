@@ -1,0 +1,150 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name         String?
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ---------- Pluggy ----------
+
+/// Conexão da Pluggy (um banco conectado via MeuPluggy). id = itemId da Pluggy.
+model PluggyItem {
+  id               String    @id
+  connectorName    String?
+  status           String?
+  executionStatus  String?
+  errorCode        String?
+  consentExpiresAt DateTime?
+  pluggyUpdatedAt  DateTime?
+  lastSyncAt       DateTime?
+  lastSyncError    String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  accounts         Account[]
+}
+
+/// id = accountId da Pluggy. Valores em centavos.
+model Account {
+  id                  String        @id
+  itemId              String
+  item                PluggyItem    @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  type                String // BANK | CREDIT
+  subtype             String?
+  name                String
+  number              String?
+  balanceCents        Int?
+  creditLimitCents    Int?
+  availableLimitCents Int?
+  closeDate           DateTime? // fechamento da fatura atual
+  dueDate             DateTime? // vencimento da fatura atual
+  updatedAt           DateTime      @updatedAt
+  transactions        Transaction[]
+  bills               Bill[]
+}
+
+model Bill {
+  id               String        @id
+  accountId        String
+  account          Account       @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  dueDate          DateTime
+  totalAmountCents Int
+  transactions     Transaction[]
+}
+
+/// id = transactionId da Pluggy. amountCents é sempre positivo; a direção vem de `type`.
+model Transaction {
+  id                String             @id
+  accountId         String
+  account           Account            @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  date              DateTime
+  description       String
+  amountCents       Int
+  type              String // DEBIT (saída/compra) | CREDIT (entrada/pagamento/estorno)
+  status            String // PENDING | POSTED
+  pluggyCategory    String?
+  categoryOverride  String?
+  merchantName      String?
+  cardNumber        String? // final do cartão (cartão adicional)
+  installmentNumber Int?
+  totalInstallments Int?
+  billId            String?
+  bill              Bill?              @relation(fields: [billId], references: [id], onDelete: SetNull)
+  /// Mês de competência (1º dia do mês da fatura) usado nos limites.
+  competence        DateTime
+  /// NONE = a classificar, RULE = classificada por regra, MANUAL = você escolheu.
+  assignment        String             @default("NONE")
+  ignored           Boolean            @default(false)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  splits            TransactionSplit[]
+
+  @@index([competence])
+  @@index([accountId, date])
+}
+
+model WebhookEvent {
+  eventId     String    @id
+  event       String
+  itemId      String?
+  payload     Json
+  receivedAt  DateTime  @default(now())
+  processedAt DateTime?
+  error       String?
+}
+
+// ---------- Domínio ----------
+
+model Person {
+  id        String             @id @default(cuid())
+  name      String
+  color     String             @default("#6366f1")
+  isMe      Boolean            @default(false)
+  createdAt DateTime           @default(now())
+  splits    TransactionSplit[]
+  rules     AssignmentRule[]
+  budgets   Budget[]
+}
+
+model TransactionSplit {
+  id            String      @id @default(cuid())
+  transactionId String
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  personId      String
+  person        Person      @relation(fields: [personId], references: [id], onDelete: Cascade)
+  amountCents   Int
+
+  @@unique([transactionId, personId])
+}
+
+/// kind: CARD (pattern = final do cartão) | DESCRIPTION (pattern contido na descrição, sem diferenciar maiúsculas)
+model AssignmentRule {
+  id        String   @id @default(cuid())
+  kind      String
+  pattern   String
+  personId  String
+  person    Person   @relation(fields: [personId], references: [id], onDelete: Cascade)
+  category  String?
+  createdAt DateTime @default(now())
+}
+
+/// Limite mensal recorrente. category null = limite total da pessoa no mês.
+model Budget {
+  id          String  @id @default(cuid())
+  personId    String
+  person      Person  @relation(fields: [personId], references: [id], onDelete: Cascade)
+  category    String?
+  amountCents Int
+
+  @@unique([personId, category])
+}

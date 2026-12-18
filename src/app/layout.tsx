@@ -14,7 +14,8 @@ export const metadata: Metadata = {
 };
 
 const nav = [
-  { href: "/", label: "Painel" },
+  { href: "/", label: "Início" },
+  { href: "/limites", label: "Limites" },
   { href: "/compras", label: "Compras" },
   { href: "/configuracoes", label: "Configurações" },
 ];
@@ -26,9 +27,9 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased bg-zinc-50 text-zinc-900`}>
         {session?.user && (
           <header className="border-b border-zinc-200 bg-white">
-            <div className="mx-auto flex max-w-5xl items-center gap-6 px-4 h-14">
+            <div className="mx-auto flex max-w-5xl items-center gap-4 px-4 h-14 sm:gap-6">
               <Link href="/" className="font-semibold tracking-tight">Prumo</Link>
-              <nav className="flex gap-4 text-sm text-zinc-600">
+              <nav className="flex min-w-0 gap-4 overflow-x-auto whitespace-nowrap text-sm text-zinc-600 [scrollbar-width:none]">
                 {nav.map((n) => (
                   <Link key={n.href} href={n.href} className="hover:text-zinc-900">{n.label}</Link>
                 ))}

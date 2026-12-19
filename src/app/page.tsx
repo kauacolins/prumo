@@ -2,7 +2,9 @@ import Link from "next/link";
 import { formatBRL, monthKey, monthLabel, monthStart, shortDate } from "@/lib/money";
 import { categoryOf, getMonthSummary } from "@/lib/reports";
 import { daysUntil, getHomeCards, getRecentTransactions } from "@/lib/home";
-import { CreditCard, isLight } from "@/components/credit-card";
+import { CreditCard } from "@/components/credit-card";
+import { BulkAssignBar, SelectAll, SelectBox } from "@/components/bulk-assign";
+import { prisma } from "@/lib/prisma";
 import { EmptyState, PersonTag, SectionTitle, statusOf } from "@/components/ui";
 import { syncNowAction } from "./actions";
 
@@ -15,9 +17,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
 
   // A fatura "da vez" é a do cartão que fecha/vence primeiro.
   const competence = cards[0]?.competence ?? monthStart(new Date());
-  const [txs, summary] = await Promise.all([getRecentTransactions(selectedId), getMonthSummary(competence)]);
+  const [txs, summary, people] = await Promise.all([
+    getRecentTransactions(selectedId),
+    getMonthSummary(competence),
+    prisma.person.findMany({ orderBy: [{ isMe: "desc" }, { createdAt: "asc" }] }),
+  ]);
+  const canSelect = people.length > 0 && txs.some((t) => t.type === "DEBIT");
   const mine = me ? summary.perPerson.find((p) => p.person.id === me.id) : undefined;
-  const cardColor = new Map(cards.map((c) => [c.id, c.color]));
 
   const myTotal = cards.reduce((s, c) => s + c.myCents, 0);
   const billsTotal = cards.reduce((s, c) => s + c.billTotalCents, 0);
@@ -111,22 +117,24 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
         {txs.length === 0 ? (
           <EmptyState>As compras aparecem aqui depois da primeira sincronização.</EmptyState>
         ) : (
-          <ul className="panel divide-y divide-line-soft px-4">
+          <div className="panel">
+          {canSelect && (
+            <div className="border-b border-line-soft px-4 py-3">
+              <SelectAll />
+            </div>
+          )}
+          <ul className="divide-y divide-line-soft">
             {txs.map((t) => {
               const isCredit = t.type === "CREDIT";
               const myPart = me ? t.splits.find((s) => s.personId === me.id) : undefined;
               const name = t.merchantName ?? t.description;
               const unassigned = !isCredit && !t.splits.length && !t.ignored;
-              const color = cardColor.get(t.account.id) ?? "#141417";
               return (
-                <li key={t.id} className={`flex items-center gap-3 py-3.5 ${t.ignored ? "opacity-50" : ""}`}>
-                  <span
-                    className={`flex size-11 shrink-0 items-center justify-center rounded-full text-sm font-bold ${isLight(color) ? "text-ink" : "text-white"}`}
-                    style={{ backgroundColor: color }}
-                    aria-hidden
-                  >
-                    {name.trim().charAt(0).toUpperCase()}
-                  </span>
+                <li
+                  key={t.id}
+                  className={`flex items-center gap-3 px-4 py-3.5 last:rounded-b-3xl has-[.bulk-box:checked]:bg-accent-soft/60 ${t.ignored ? "opacity-50" : ""}`}
+                >
+                  {canSelect && (isCredit ? <span aria-hidden className="w-[18px] shrink-0" /> : <SelectBox txId={t.id} label={name} />)}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline gap-2">
                       <span className="truncate font-semibold">{name}</span>
@@ -164,8 +172,11 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
               );
             })}
           </ul>
+          </div>
         )}
       </section>
+
+      {people.length > 0 && <BulkAssignBar people={people} />}
     </div>
   );
 }

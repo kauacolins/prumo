@@ -3,6 +3,7 @@ import { formatBRL, monthKey, monthLabel, monthStart, shortDate } from "@/lib/mo
 import { categoryOf, getMonthSummary } from "@/lib/reports";
 import { daysUntil, getHomeCards, getRecentTransactions } from "@/lib/home";
 import { CreditCard } from "@/components/credit-card";
+import { LogoIcon } from "@/components/logo";
 import { BulkAssignBar, SelectAll, SelectBox } from "@/components/bulk-assign";
 import { prisma } from "@/lib/prisma";
 import { EmptyState, PersonTag, SectionTitle, statusOf } from "@/components/ui";
@@ -34,7 +35,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
   return (
     <div className="space-y-7">
       <header className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-tight">Início</h1>
+        <div className="flex items-center gap-2.5">
+          <LogoIcon className="size-9 rounded-xl" />
+          <h1 className="text-2xl font-bold tracking-tight">Início</h1>
+        </div>
         <div className="flex items-center gap-2">
           <form action={syncNowAction}>
             <button className="flex size-10 items-center justify-center rounded-full border border-line bg-surface text-ink-2 hover:text-ink" aria-label="Sincronizar agora" title="Sincronizar agora">
@@ -233,7 +237,7 @@ function QuickAction({
   );
 }
 
-/** Faixa de destaque (violeta) com o seu limite do mês. Sem limite, convida a definir um. */
+/** Faixa de destaque (verde da marca) com o seu limite do mês. Sem limite, convida a definir um. */
 function LimitBanner({ month, spentCents, limitCents }: { month: string; spentCents: number; limitCents: number | null }) {
   if (!limitCents) {
     return (

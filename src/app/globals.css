@@ -2,24 +2,29 @@
 
 /*
  * Prumo — design base.
- * Fundo claro e neutro, superfícies brancas bem arredondadas, tinta quase preta,
- * um único acento violeta (ações, destaque) e três status reservados para limite.
+ * Paleta da logomarca: verde Prumo (#043d20) e creme (#f3f2f0).
+ * Fundo creme, superfícies brancas bem arredondadas, tinta quase preta,
+ * o verde da marca como acento (ações, destaque) e três status reservados para limite.
  * Cartões usam a cor do próprio banco (ou a escolhida em Ajustes).
  */
 @theme inline {
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 
-  --color-paper: #f4f4f7;
+  /* Marca */
+  --color-brand: #043d20;
+  --color-brand-cream: #f3f2f0;
+
+  --color-paper: #f3f2f0;
   --color-surface: #ffffff;
-  --color-ink: #111114;
-  --color-ink-2: #5f6170;
-  --color-ink-3: #9a9cab;
-  --color-line: #e4e4ec;
-  --color-line-soft: #eeeef3;
-  --color-accent: #7b4dff;
-  --color-accent-strong: #6633f2;
-  --color-accent-soft: #ece6ff;
+  --color-ink: #111412;
+  --color-ink-2: #5d6360;
+  --color-ink-3: #9a9f9b;
+  --color-line: #e4e3de;
+  --color-line-soft: #eeede9;
+  --color-accent: #043d20;
+  --color-accent-strong: #022a15;
+  --color-accent-soft: #e1ede5;
   --color-ok: #1f8a5b;
   --color-warn: #c27606;
   --color-over: #d23c2a;

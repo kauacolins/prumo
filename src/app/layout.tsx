@@ -10,10 +10,20 @@ const inter = Inter({ variable: "--font-inter", subsets: ["latin"], weight: ["40
 export const metadata: Metadata = {
   title: "Prumo",
   description: "Gastos do cartão compartilhado e limites mensais",
+  applicationName: "Prumo",
+  appleWebApp: { title: "Prumo", capable: true, statusBarStyle: "default" },
+  openGraph: {
+    title: "Prumo",
+    description: "A fatura do cartão compartilhado, em ordem.",
+    siteName: "Prumo",
+    locale: "pt_BR",
+    type: "website",
+  },
+  twitter: { card: "summary_large_image", title: "Prumo", description: "A fatura do cartão compartilhado, em ordem." },
 };
 
 // viewport-fit=cover libera o env(safe-area-inset-bottom) usado pela barra no iPhone.
-export const viewport: Viewport = { viewportFit: "cover", themeColor: "#f4f4f7" };
+export const viewport: Viewport = { viewportFit: "cover", themeColor: "#f3f2f0" };
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const session = await auth();

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { addMonths, formatBRL, monthKey, parseMonth, shortDate } from "@/lib/money";
 import { categoryOf, listCategories } from "@/lib/reports";
+import { BulkAssignBar, SelectAll, SelectBox } from "@/components/bulk-assign";
 import { EmptyState, MonthPicker, PageTitle, PersonDot, PersonTag } from "@/components/ui";
 import {
   assignAction,
@@ -83,14 +84,24 @@ export default async function Compras({
           {onlyPending ? "Tudo classificado neste mês." : "Nenhuma compra nesta fatura."}
         </EmptyState>
       ) : (
-        <ul className="panel divide-y divide-line-soft">
+        <div className="panel">
+        {people.length > 0 && txs.some((t) => t.type === "DEBIT") && (
+          <div className="border-b border-line-soft px-4 py-3">
+            <SelectAll />
+          </div>
+        )}
+        <ul className="divide-y divide-line-soft">
           {txs.map((t) => {
             const isCredit = t.type === "CREDIT";
             const card = t.cardNumber?.replace(/\D/g, "").slice(-4);
             return (
-              <li key={t.id} className={`space-y-3 px-4 py-4 ${t.ignored ? "opacity-55" : ""}`}>
+              <li
+                key={t.id}
+                className={`space-y-3 px-4 py-4 last:rounded-b-3xl has-[.bulk-box:checked]:bg-accent-soft/60 ${t.ignored ? "opacity-55" : ""}`}
+              >
                 <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
+                  {!isCredit && people.length > 0 && <SelectBox txId={t.id} label={t.description} />}
+                  <div className="min-w-0 flex-1">
                     <div className="flex items-baseline gap-2">
                       <span className="truncate font-medium">{t.description}</span>
                       {t.totalInstallments && t.totalInstallments > 1 && (
@@ -120,6 +131,7 @@ export default async function Compras({
                 </div>
 
                 {!isCredit && (
+                  <div className={people.length > 0 ? "pl-[30px]" : ""}>
                   <Actions collapsed={t.splits.length > 0 || t.ignored}>
                     <form action={setCategoryAction}>
                       <input type="hidden" name="txId" value={t.id} />
@@ -178,12 +190,16 @@ export default async function Compras({
                       </form>
                     </div>
                   </Actions>
+                  </div>
                 )}
               </li>
             );
           })}
         </ul>
+        </div>
       )}
+
+      {people.length > 0 && <BulkAssignBar people={people} />}
     </div>
   );
 }

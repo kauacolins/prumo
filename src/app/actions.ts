@@ -132,6 +132,32 @@ export async function assignAction(fd: FormData) {
   done();
 }
 
+/** Atribui várias compras de uma vez a uma pessoa (seleção múltipla em Compras). */
+export async function bulkAssignAction(fd: FormData) {
+  await requireUser();
+  const personId = str(fd, "personId");
+  const ids = [...new Set(fd.getAll("txIds").map(String).filter(Boolean))];
+  if (!personId || ids.length === 0) return;
+  const person = await prisma.person.findUnique({ where: { id: personId } });
+  if (!person) return;
+
+  const txs = await prisma.transaction.findMany({
+    where: { id: { in: ids }, type: "DEBIT" },
+    select: { id: true, amountCents: true },
+  });
+  if (txs.length === 0) return;
+  const txIds = txs.map((t) => t.id);
+
+  await prisma.$transaction([
+    prisma.transactionSplit.deleteMany({ where: { transactionId: { in: txIds } } }),
+    prisma.transactionSplit.createMany({
+      data: txs.map((t) => ({ transactionId: t.id, personId, amountCents: t.amountCents })),
+    }),
+    prisma.transaction.updateMany({ where: { id: { in: txIds } }, data: { assignment: "MANUAL", ignored: false } }),
+  ]);
+  done();
+}
+
 /** Divide igualmente entre todas as pessoas cadastradas. */
 export async function splitEquallyAction(fd: FormData) {
   await requireUser();

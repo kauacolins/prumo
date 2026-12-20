@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
+import { inheritInstallmentAssignments } from "@/lib/installments";
 
 type RuleLike = { kind: string; pattern: string; personId: string; category: string | null };
 type TxLike = { description: string; cardNumber: string | null };
@@ -17,10 +18,14 @@ export function findMatchingRule<R extends RuleLike>(tx: TxLike, rules: R[]): R 
   return rules.find((r) => r.kind === "DESCRIPTION" && desc.includes(r.pattern.toLowerCase()));
 }
 
-/** Aplica as regras às compras ainda não classificadas. Retorna quantas foram classificadas. */
+/**
+ * Classifica as compras ainda sem atribuição. Antes das regras, parcelas novas herdam a atribuição
+ * das outras parcelas da mesma compra. Retorna quantas foram classificadas.
+ */
 export async function applyRulesToUnassigned(transactionIds?: string[]): Promise<number> {
+  const inherited = await inheritInstallmentAssignments(transactionIds);
   const rules = await prisma.assignmentRule.findMany({ orderBy: { createdAt: "asc" } });
-  if (!rules.length) return 0;
+  if (!rules.length) return inherited;
 
   const pending = await prisma.transaction.findMany({
     where: {
@@ -48,5 +53,5 @@ export async function applyRulesToUnassigned(transactionIds?: string[]): Promise
     ]);
     count++;
   }
-  return count;
+  return inherited + count;
 }

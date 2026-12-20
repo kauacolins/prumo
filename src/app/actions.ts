@@ -5,6 +5,7 @@ import { requireUser } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { parseBRLToCents } from "@/lib/money";
 import { applyRulesToUnassigned } from "@/lib/rules";
+import { propagateToInstallments } from "@/lib/installments";
 import { syncAllItems, syncItem } from "@/lib/sync";
 
 const str = (fd: FormData, key: string) => String(fd.get(key) ?? "").trim();
@@ -130,6 +131,7 @@ export async function assignAction(fd: FormData) {
     prisma.transactionSplit.create({ data: { transactionId: txId, personId, amountCents: tx.amountCents } }),
     prisma.transaction.update({ where: { id: txId }, data: { assignment: "MANUAL", ignored: false } }),
   ]);
+  await propagateToInstallments(txId);
 
   if (fd.get("remember") === "on") {
     const rule = tx.cardNumber
@@ -155,7 +157,7 @@ export async function bulkAssignAction(fd: FormData) {
 
   const txs = await prisma.transaction.findMany({
     where: { id: { in: ids }, type: "DEBIT" },
-    select: { id: true, amountCents: true },
+    select: { id: true, amountCents: true, totalInstallments: true },
   });
   if (txs.length === 0) return;
   const txIds = txs.map((t) => t.id);
@@ -167,6 +169,7 @@ export async function bulkAssignAction(fd: FormData) {
     }),
     prisma.transaction.updateMany({ where: { id: { in: txIds } }, data: { assignment: "MANUAL", ignored: false } }),
   ]);
+  for (const t of txs) if ((t.totalInstallments ?? 0) > 1) await propagateToInstallments(t.id);
   done();
 }
 
@@ -189,6 +192,7 @@ export async function splitEquallyAction(fd: FormData) {
     ),
     prisma.transaction.update({ where: { id: txId }, data: { assignment: "MANUAL", ignored: false } }),
   ]);
+  await propagateToInstallments(txId);
   done();
 }
 
@@ -199,6 +203,7 @@ export async function unassignAction(fd: FormData) {
     prisma.transactionSplit.deleteMany({ where: { transactionId: txId } }),
     prisma.transaction.update({ where: { id: txId }, data: { assignment: "NONE", ignored: false } }),
   ]);
+  await propagateToInstallments(txId);
   done();
 }
 

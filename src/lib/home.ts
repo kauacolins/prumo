@@ -1,24 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
-import { addMonths, monthStart } from "@/lib/money";
-
-const DAY = 24 * 60 * 60 * 1000;
-
-/** Avança uma data mês a mês (mantendo o dia) até não estar mais no passado. */
-function rollForward(date: Date, today: Date): Date {
-  let d = date;
-  for (let i = 0; d.getTime() < today.getTime() && i < 36; i++) {
-    const next = addMonths(d, 1);
-    const lastDay = new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0)).getUTCDate();
-    d = new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth(), Math.min(date.getUTCDate(), lastDay)));
-  }
-  return d;
-}
-
-const startOfToday = () => {
-  const now = new Date();
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
-};
+import { DAY, getBillAmounts, openCompetence, rollForward, startOfToday } from "@/lib/bill";
 
 export const daysUntil = (d: Date) => Math.round((d.getTime() - startOfToday().getTime()) / DAY);
 
@@ -44,7 +26,7 @@ export async function getHomeCards() {
       const nextDue = acc.dueDate ? rollForward(acc.dueDate, today) : null;
       const nextClose = acc.closeDate ? rollForward(acc.closeDate, today) : null;
       // A fatura aberta é a que vence no próximo vencimento (competência = mês do vencimento).
-      const competence = nextDue ? monthStart(nextDue) : monthStart(today);
+      const competence = openCompetence(acc, today);
       const bill = await getBillAmounts(acc.id, competence, me?.id ?? null);
       const usedCents =
         acc.creditLimitCents != null && acc.availableLimitCents != null
@@ -76,61 +58,6 @@ export async function getHomeCards() {
     Math.min(c.nextClose?.getTime() ?? Infinity, c.nextDue?.getTime() ?? Infinity);
   cards.sort((a, b) => urgency(a) - urgency(b));
   return { cards, me };
-}
-
-/** Pagamento da fatura anterior: entra como crédito no cartão, mas não abate a fatura atual. */
-const isBillPayment = (t: { description: string; pluggyCategory: string | null }) =>
-  t.pluggyCategory === "Credit card payment" || /^(pagamento|pgto)\b/i.test(t.description.trim());
-
-/**
- * Valor da fatura de uma competência, do jeito que o banco calcula: compras menos estornos e créditos
- * (o pagamento da fatura anterior não conta). Se a fatura já fechou, vale o total informado pelo banco.
- * "Minha parte" desconta as compras minhas que foram estornadas (crédito de mesmo valor, até 120 dias depois).
- */
-async function getBillAmounts(accountId: string, competence: Date, meId: string | null) {
-  const range = { gte: competence, lt: addMonths(competence, 1) };
-  const mySplits = { where: { personId: meId ?? "" }, select: { amountCents: true } };
-  const [closedBill, txs] = await Promise.all([
-    prisma.bill.findFirst({ where: { accountId, dueDate: range }, orderBy: { dueDate: "desc" } }),
-    prisma.transaction.findMany({
-      where: { accountId, competence: range, ignored: false },
-      select: { date: true, type: true, amountCents: true, description: true, pluggyCategory: true, splits: mySplits },
-    }),
-  ]);
-
-  const sum = (xs: { amountCents: number }[]) => xs.reduce((s, x) => s + x.amountCents, 0);
-  const debits = txs.filter((t) => t.type === "DEBIT");
-  const credits = txs.filter((t) => t.type === "CREDIT" && !isBillPayment(t)).sort((a, b) => a.date.getTime() - b.date.getTime());
-
-  let myCents = sum(debits.flatMap((t) => t.splits));
-  if (meId && credits.length) {
-    const dates = credits.map((c) => c.date.getTime());
-    const candidates = await prisma.transaction.findMany({
-      where: {
-        accountId,
-        type: "DEBIT",
-        amountCents: { in: credits.map((c) => c.amountCents) },
-        date: { gte: new Date(Math.min(...dates) - 120 * DAY), lte: new Date(Math.max(...dates) + DAY) },
-      },
-      select: { id: true, date: true, amountCents: true, splits: mySplits },
-      orderBy: { date: "desc" },
-    });
-    const used = new Set<string>();
-    for (const c of credits) {
-      const match = candidates.find(
-        (d) => !used.has(d.id) && d.amountCents === c.amountCents && d.date.getTime() <= c.date.getTime() + DAY,
-      );
-      if (!match) continue;
-      used.add(match.id);
-      myCents -= sum(match.splits);
-    }
-  }
-
-  return {
-    closed: !!closedBill,
-    totalCents: closedBill ? closedBill.totalAmountCents : Math.max(0, sum(debits) - sum(credits)),
-    myCents: Math.max(0, myCents),
-  };
 }
 
 export async function getRecentTransactions(accountId: string | null, take = 20) {

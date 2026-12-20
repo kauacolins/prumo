@@ -13,7 +13,7 @@ const boxes = () =>
   Array.from(document.querySelectorAll<HTMLInputElement>(`input[form="${FORM_ID}"][name="txIds"]`));
 
 /** Conta as caixinhas marcadas e acompanha quando mudam. */
-function useSelection() {
+export function useSelection() {
   const [state, setState] = useState({ selected: 0, total: 0 });
   useEffect(() => {
     const update = () => {

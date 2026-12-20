@@ -43,7 +43,19 @@ export async function createPersonAction(fd: FormData) {
   if (!name) return;
   const isMe = fd.get("isMe") === "on";
   if (isMe) await prisma.person.updateMany({ data: { isMe: false } });
-  await prisma.person.create({ data: { name, color: str(fd, "color") || "#6366f1", isMe } });
+  await prisma.person.create({ data: { name, color: str(fd, "color") || "#043d20", isMe } });
+  done();
+}
+
+/** Marca quem é você (só uma pessoa por vez). */
+export async function setMeAction(fd: FormData) {
+  await requireUser();
+  const id = str(fd, "id");
+  if (!id) return;
+  await prisma.$transaction([
+    prisma.person.updateMany({ data: { isMe: false } }),
+    prisma.person.update({ where: { id }, data: { isMe: true } }),
+  ]);
   done();
 }
 

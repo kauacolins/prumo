@@ -1,28 +1,37 @@
 @import "tailwindcss";
 
 /*
- * Prumo — design base.
- * Fundo claro e neutro, superfícies brancas bem arredondadas, tinta quase preta,
- * um único acento violeta (ações, destaque) e três status reservados para limite.
- * Cartões usam a cor do próprio banco (ou a escolhida em Ajustes).
+ * Prumo — design base (skill prumo-ui).
+ * Banco digital mobile-first: fundo creme, cards brancos com cantos discretos (8–12px), sem borda forte,
+ * verde-escuro da marca para ações e destaques, cinzas neutros para textos secundários.
+ * Cartões usam a cor do próprio banco (ou a escolhida em Ajustes); sem cor, o verde da marca.
+ * ok/warn/over são reservados para o status dos limites (sempre com ícone + texto).
+ * Sem pílulas e sem badges: contagens e estados vão em texto; abas usam sublinhado.
  */
 @theme inline {
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
 
-  --color-paper: #f4f4f7;
+  --color-brand: #043d20;
+  --color-brand-2: #0b6b3a; /* fim do gradiente verde */
+  --color-brand-cream: #f3f2f0;
+
+  --color-paper: #f3f2f0;
   --color-surface: #ffffff;
-  --color-ink: #111114;
-  --color-ink-2: #5f6170;
-  --color-ink-3: #9a9cab;
-  --color-line: #e4e4ec;
-  --color-line-soft: #eeeef3;
-  --color-accent: #7b4dff;
-  --color-accent-strong: #6633f2;
-  --color-accent-soft: #ece6ff;
-  --color-ok: #1f8a5b;
-  --color-warn: #c27606;
-  --color-over: #d23c2a;
+  --color-muted: #ebeae6; /* círculos e quadrados de ícone, pílula ativa da navbar */
+  --color-ink: #121412;
+  --color-ink-2: #62655f;
+  --color-ink-3: #9b9e98;
+  --color-line: #e3e2de;
+  --color-line-soft: #efeeeb;
+
+  --color-accent: #043d20;
+  --color-accent-strong: #022a15;
+  --color-accent-soft: #e2ece5;
+
+  --color-ok: #1d8250;
+  --color-warn: #b86e05;
+  --color-over: #cf3b29;
 }
 
 html {
@@ -42,32 +51,92 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-brand);
   outline-offset: 2px;
+}
+
+/* Ocultar valores (olho no Início): <html data-hide-values>. Ver <Money>. */
+.money-hidden {
+  display: none;
+}
+[data-hide-values] .money-shown {
+  display: none;
+}
+[data-hide-values] .money-hidden {
+  display: inline;
 }
 
 /* Em @layer components: assim os utilitários (bg-*, border-*) conseguem sobrescrever. */
 @layer components {
-  /* Blocos: superfície branca, bem arredondada, sombra quase imperceptível. */
+  /* Card branco: cantos 12px, sem borda, sombra muito suave. */
   .panel {
-    @apply rounded-3xl bg-surface shadow-[0_1px_2px_rgb(17_17_20/0.04),0_8px_24px_-12px_rgb(17_17_20/0.08)];
+    @apply rounded-xl bg-surface shadow-[0_1px_2px_rgb(18_20_18/0.03),0_10px_30px_-18px_rgb(18_20_18/0.12)];
   }
 
-  .btn {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-full border border-line bg-surface px-4 py-2 text-sm font-medium text-ink transition-colors hover:border-ink-3 disabled:opacity-50;
-  }
+  /* Primário: largura total no celular, ~52px, cantos 10px, verde da marca. */
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-accent-strong disabled:opacity-50;
+    @apply inline-flex min-h-13 items-center justify-center gap-2 rounded-[10px] bg-brand px-5 text-[15px] font-semibold text-white transition-colors hover:bg-accent-strong active:scale-[0.99] disabled:opacity-50;
   }
+  /* Secundário: branco com contorno claro. */
+  .btn {
+    @apply inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-4 text-sm font-medium text-ink transition-colors hover:border-ink-3 disabled:opacity-50;
+  }
+  /* Botão escuro compacto (banner, ações dentro de linhas). */
+  .btn-sm {
+    @apply inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-brand px-4 text-sm font-semibold text-white transition-colors hover:bg-accent-strong disabled:opacity-50;
+  }
+  /* Botão quadrado de ícone (header). */
+  .icon-btn {
+    @apply relative flex size-11 shrink-0 items-center justify-center rounded-[10px] bg-surface text-ink shadow-[0_1px_2px_rgb(18_20_18/0.04),0_6px_16px_-10px_rgb(18_20_18/0.2)] transition-colors hover:text-brand;
+  }
+
+  /* 16px no celular: abaixo disso o iOS dá zoom ao focar o campo. */
   .input {
-    @apply rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-ink-2 focus:outline-none;
+    @apply rounded-lg border border-line bg-surface px-3 py-2 text-base text-ink placeholder:text-ink-3 focus:border-brand focus:outline-none focus-visible:outline-none focus:ring-4 focus:ring-brand/10 sm:text-sm;
   }
-  /* Botão redondo de ação rápida (ícone + rótulo embaixo). */
-  .action-circle {
-    @apply flex size-14 items-center justify-center rounded-full bg-accent text-white shadow-lg shadow-accent/30 transition-colors hover:bg-accent-strong;
+  /* Campo de formulário com altura de toque confortável. */
+  .field {
+    @apply h-12 w-full rounded-lg border border-transparent bg-paper px-4 text-base text-ink placeholder:text-ink-3 focus:border-brand focus:bg-surface focus:outline-none focus-visible:outline-none focus:ring-4 focus:ring-brand/10 sm:text-sm;
   }
-  .pill {
-    @apply inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold;
+  .label {
+    @apply mb-1.5 block text-xs font-medium text-ink-2;
+  }
+
+  /* Interruptor (checkbox com aparência de app). */
+  .switch {
+    @apply relative h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-md bg-line transition-colors checked:bg-brand;
+  }
+  .switch::after {
+    content: "";
+    @apply absolute top-0.5 left-0.5 size-6 rounded-[4px] bg-white shadow-sm transition-transform;
+  }
+  .switch:checked::after {
+    transform: translateX(1.25rem);
+  }
+
+  /* Abas: texto com sublinhado verde na ativa, sobre uma linha fina. */
+  .tabs {
+    @apply flex gap-6 overflow-x-auto border-b border-line [scrollbar-width:none];
+  }
+  .tab {
+    @apply -mb-px inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent text-sm font-medium text-ink-2 transition-colors hover:text-ink;
+  }
+  .tab[aria-current="page"],
+  .tab[aria-current="true"],
+  .tab[aria-selected="true"] {
+    @apply border-brand font-semibold text-ink;
+  }
+
+  /* Quadrado cinza claro com ícone (listas). */
+  .icon-tile {
+    @apply flex size-11 shrink-0 items-center justify-center rounded-[10px] bg-muted text-ink;
+  }
+
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
   }
   .link {
     @apply underline decoration-line underline-offset-4 hover:decoration-ink;

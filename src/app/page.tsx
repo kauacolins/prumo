@@ -1,17 +1,21 @@
 import Link from "next/link";
-import { formatBRL, monthKey, monthLabel, monthStart, shortDate } from "@/lib/money";
-import { categoryOf, getMonthSummary } from "@/lib/reports";
+import { Bell, BellRing, CreditCard as CardIcon, Gauge, ListChecks, Receipt, RefreshCw, type LucideIcon } from "lucide-react";
+import { formatBRL, monthKey, monthLabel, monthStart } from "@/lib/money";
+import { categoryOf, getMonthSummary, ratio } from "@/lib/reports";
 import { daysUntil, getHomeCards, getRecentTransactions } from "@/lib/home";
 import { CreditCard } from "@/components/credit-card";
 import { BulkAssignBar, SelectAll, SelectBox } from "@/components/bulk-assign";
+import { Dismissible, HideValuesToggle } from "@/components/home-client";
+import { TxAmount, TxTile } from "@/components/tx";
 import { prisma } from "@/lib/prisma";
-import { EmptyState, PersonTag, SectionTitle, statusOf } from "@/components/ui";
+import { auth } from "@/auth";
+import { EmptyState, Money, ProgressBar, SectionTitle, StatusTag, statusOf } from "@/components/ui";
 import { syncNowAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ cartao?: string }> }) {
-  const { cards, me } = await getHomeCards();
+  const [{ cards, me }, session] = await Promise.all([getHomeCards(), auth()]);
   const requested = (await searchParams).cartao;
   const selectedId = cards.some((c) => c.id === requested) ? requested! : null;
 
@@ -24,58 +28,65 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
   ]);
   const canSelect = people.length > 0 && txs.some((t) => t.type === "DEBIT");
   const mine = me ? summary.perPerson.find((p) => p.person.id === me.id) : undefined;
+  const hasAlerts = summary.perPerson.some((p) => [p.total, ...p.categoryLines].some((l) => ratio(l) >= 0.8));
 
   const myTotal = cards.reduce((s, c) => s + c.myCents, 0);
   const billsTotal = cards.reduce((s, c) => s + c.billTotalCents, 0);
   const month = monthLabel(competence).replace(/ de \d{4}$/, "");
-  const pendingHref = `/compras?month=${monthKey(competence)}&filtro=pendentes`;
+  const mk = monthKey(competence);
+  const pendingHref = `/compras?month=${mk}&filtro=pendentes`;
   const cardHref = (id: string) => (id !== selectedId ? `/?cartao=${id}` : "/");
+  const firstName = (me?.name ?? session?.user?.name ?? "").trim().split(/\s+/)[0];
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-8">
+      {/* Header: saudação + botão circular */}
       <header className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-tight">Início</h1>
-        <div className="flex items-center gap-2">
-          <form action={syncNowAction}>
-            <button className="flex size-10 items-center justify-center rounded-full border border-line bg-surface text-ink-2 hover:text-ink" aria-label="Sincronizar agora" title="Sincronizar agora">
-              <Icon d="M20 11a8 8 0 0 0-14.9-3.9M4 5v4h4M4 13a8 8 0 0 0 14.9 3.9M20 19v-4h-4" />
-            </button>
-          </form>
-          <Link
-            href="/configuracoes"
-            aria-label="Ajustes"
-            className="flex size-10 items-center justify-center rounded-full border border-line bg-surface text-sm font-bold"
-            style={me ? { color: me.color } : undefined}
-          >
-            {me ? me.name.charAt(0).toUpperCase() : <Icon d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0" />}
-          </Link>
+        <div className="min-w-0">
+          <h1 className="truncate text-[23px] font-semibold tracking-tight">{firstName ? `Oi, ${firstName}` : "Oi!"}</h1>
+          <p className="mt-0.5 text-[13px] text-ink-2 first-letter:uppercase">{monthLabel(competence)}</p>
         </div>
+        <Link
+          href="/limites"
+          className={`icon-btn ${hasAlerts ? "text-over" : ""}`}
+          aria-label={hasAlerts ? "Avisos de limite: alguém está perto ou passou do limite" : "Avisos de limite"}
+        >
+          {hasAlerts ? <BellRing className="size-5" strokeWidth={1.6} aria-hidden /> : <Bell className="size-5" strokeWidth={1.6} aria-hidden />}
+        </Link>
       </header>
 
       {cards.length === 0 ? (
-        <EmptyState action={<Link href="/configuracoes" className="btn-primary">Conectar cartão</Link>}>
+        <EmptyState
+          icon={CardIcon}
+          action={<Link href="/configuracoes?aba=bancos" className="btn-primary w-full">Conectar cartão</Link>}
+        >
           Conecte o seu cartão pelo MeuPluggy para começar a acompanhar a fatura.
         </EmptyState>
       ) : (
         <>
+          {/* Total do mês */}
           <section aria-labelledby="total-title">
-            <p id="total-title" className="text-sm font-medium text-ink-2">
-              {me ? `Sua parte nas faturas de ${month}` : `Faturas de ${month}`}
-            </p>
-            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2">
-              <span className="num text-[2.6rem] font-extrabold leading-none tracking-tight">
-                {formatBRL(me ? myTotal : billsTotal)}
-              </span>
-              {me && <span className="pill num bg-accent-soft text-accent-strong">Total {formatBRL(billsTotal)}</span>}
+            <div className="flex items-center gap-1">
+              <p id="total-title" className="text-[13px] text-ink-2">
+                {me ? `Sua parte nas faturas de ${month}` : `Faturas de ${month}`}
+              </p>
+              <HideValuesToggle className="-my-2 size-8" />
             </div>
-            {!me && (
-              <p className="mt-2 text-sm text-ink-2">
-                <Link href="/configuracoes" className="font-medium text-accent link">Marque quem é você</Link> para ver só a sua parte.
+            <div className="mt-1 text-[34px] font-semibold leading-none tracking-tight">
+              <Money cents={me ? myTotal : billsTotal} sensitive />
+            </div>
+            {me && (
+              <p className="mt-2 text-[13px] text-ink-2">
+                de <Money cents={billsTotal} sensitive centsClassName="" /> no total dos cartões
               </p>
             )}
           </section>
 
-          <section aria-label="Cartões" className="-mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-5 px-5 pb-6 pt-1 -mb-3 [scrollbar-width:none]">
+          {/* Carrossel de cartões: o próximo aparece cortado na borda */}
+          <section
+            aria-label="Cartões"
+            className="no-scrollbar -mx-5 -mt-3 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-5 px-5 pb-4 pt-3"
+          >
             {cards.map((c) => (
               <CreditCard
                 key={c.id}
@@ -87,91 +98,134 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
                 showMine={!!me}
               />
             ))}
+            <span aria-hidden className="w-2 shrink-0" />
           </section>
 
+          {/* Ações rápidas */}
           <nav aria-label="Ações rápidas" className="grid grid-cols-4 gap-2">
-            <QuickAction label="Sincronizar" form={syncNowAction} d="M20 11a8 8 0 0 0-14.9-3.9M4 5v4h4M4 13a8 8 0 0 0 14.9 3.9M20 19v-4h-4" />
-            <QuickAction label="Classificar" href={pendingHref} badge={summary.unassignedCount} d="M4 7h10M4 12h7M4 17h5M15 15l2.5 2.5L22 13" />
-            <QuickAction label="Compras" href="/compras" d="M3 6.5A1.5 1.5 0 0 1 4.5 5h15A1.5 1.5 0 0 1 21 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5zM3 10h18M7 15h4" />
-            <QuickAction label="Limites" href="/limites" d="M12 21a9 9 0 1 1 9-9M12 12l4-4" />
+            <QuickAction label="Sincronizar" icon={RefreshCw} form={syncNowAction} />
+            <QuickAction
+              label="Classificar"
+              icon={ListChecks}
+              href={pendingHref}
+              note={summary.unassignedCount > 0 ? `${summary.unassignedCount} sem dono` : undefined}
+            />
+            <QuickAction label="Compras" icon={Receipt} href={`/compras?month=${mk}`} />
+            <QuickAction label="Limites" icon={Gauge} href={`/limites?month=${mk}`} />
           </nav>
 
-          {me && <LimitBanner month={month} spentCents={mine?.total.spentCents ?? 0} limitCents={mine?.total.limitCents ?? null} />}
+          <HomeBanner
+            month={month}
+            mk={mk}
+            hasPeople={people.length > 0}
+            hasMe={!!me}
+            hasLimit={!!mine?.total.limitCents}
+          />
+
+          {me && mine?.total.limitCents ? (
+            <LimitCard month={month} spentCents={mine.total.spentCents} limitCents={mine.total.limitCents} />
+          ) : null}
         </>
       )}
 
+      {/* Últimas compras */}
       <section>
-        <SectionTitle aside={<Link href="/compras" className="text-sm font-semibold text-accent">Ver todas</Link>}>
+        <SectionTitle
+          menu={[
+            { label: "Ver todas as compras", href: `/compras?month=${mk}` },
+            { label: "Compras sem dono", href: pendingHref },
+            { label: "Regras automáticas", href: "/configuracoes?aba=regras" },
+          ]}
+        >
           Últimas compras
         </SectionTitle>
 
         {cards.length > 1 && (
-          <nav className="-mx-5 mb-3 flex gap-2 overflow-x-auto px-5 [scrollbar-width:none]" aria-label="Filtrar por cartão">
-            <FilterChip href="/" active={!selectedId} label="Todos" />
+          <nav className="tabs mb-3" aria-label="Filtrar por cartão">
+            <Link href="/" scroll={false} aria-current={!selectedId ? "true" : undefined} className="tab">
+              Todos
+            </Link>
             {cards.map((c) => (
-              <FilterChip key={c.id} href={`/?cartao=${c.id}`} active={c.id === selectedId} label={c.lastDigits ? `${c.name} ${c.lastDigits}` : c.name} color={c.color} />
+              <Link
+                key={c.id}
+                href={`/?cartao=${c.id}`}
+                scroll={false}
+                aria-current={c.id === selectedId ? "true" : undefined}
+                className="tab"
+              >
+                <span className="size-2 rounded-sm" style={{ backgroundColor: c.color ?? "#043d20" }} aria-hidden />
+                {c.lastDigits ? `${c.name} ${c.lastDigits}` : c.name}
+              </Link>
             ))}
           </nav>
         )}
 
         {txs.length === 0 ? (
-          <EmptyState>As compras aparecem aqui depois da primeira sincronização.</EmptyState>
+          <EmptyState icon={Receipt}>As compras aparecem aqui depois da primeira sincronização.</EmptyState>
         ) : (
-          <div className="panel">
-          {canSelect && (
-            <div className="border-b border-line-soft px-4 py-3">
-              <SelectAll />
-            </div>
-          )}
-          <ul className="divide-y divide-line-soft">
-            {txs.map((t) => {
-              const isCredit = t.type === "CREDIT";
-              const myPart = me ? t.splits.find((s) => s.personId === me.id) : undefined;
-              const name = t.merchantName ?? t.description;
-              const unassigned = !isCredit && !t.splits.length && !t.ignored;
-              return (
-                <li
-                  key={t.id}
-                  className={`flex items-center gap-3 px-4 py-3.5 last:rounded-b-3xl has-[.bulk-box:checked]:bg-accent-soft/60 ${t.ignored ? "opacity-50" : ""}`}
-                >
-                  {canSelect && (isCredit ? <span aria-hidden className="w-[18px] shrink-0" /> : <SelectBox txId={t.id} label={name} />)}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline gap-2">
-                      <span className="truncate font-semibold">{name}</span>
-                      {t.totalInstallments && t.totalInstallments > 1 && (
-                        <span className="num shrink-0 text-xs text-ink-3">
-                          {t.installmentNumber}/{t.totalInstallments}
-                        </span>
-                      )}
-                    </div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-ink-2">
-                      <span className="num">{shortDate(t.date)}</span>
-                      {!isCredit && <span>{categoryOf(t)}</span>}
-                      {!selectedId && cards.length > 1 && <span className="text-ink-3">{t.account.name}</span>}
-                      {t.status === "PENDING" && <span className="text-ink-3">Pendente</span>}
-                      {t.splits.map((s) => (
-                        <PersonTag key={s.id} name={s.person.name} color={s.person.color} />
-                      ))}
+          <div className="panel overflow-hidden">
+            {canSelect && (
+              <div className="px-4 pb-1 pt-4">
+                <SelectAll />
+              </div>
+            )}
+            <ul>
+              {txs.map((t) => {
+                const isCredit = t.type === "CREDIT";
+                const myPart = me ? t.splits.find((s) => s.personId === me.id) : undefined;
+                const name = t.merchantName ?? t.description;
+                const category = isCredit ? "Pagamento ou estorno" : categoryOf(t);
+                const unassigned = !isCredit && !t.splits.length && !t.ignored;
+                const owners = t.splits.map((s) => s.person.name).join(" e ");
+                return (
+                  <li
+                    key={t.id}
+                    className={`flex items-center gap-3 px-4 py-3 has-[.bulk-box:checked]:bg-accent-soft/70 ${t.ignored ? "opacity-50" : ""}`}
+                  >
+                    {canSelect && (isCredit ? <span aria-hidden className="w-[18px] shrink-0" /> : <SelectBox txId={t.id} label={name} />)}
+                    <TxTile category={category} isCredit={isCredit} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="truncate text-[15px] font-medium">{name}</span>
+                        {t.totalInstallments && t.totalInstallments > 1 && (
+                          <span className="num shrink-0 text-xs text-ink-3">
+                            {t.installmentNumber}/{t.totalInstallments}
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-0.5 truncate text-[13px] text-ink-2">
+                        {[
+                          category,
+                          owners || null,
+                          !selectedId && cards.length > 1 ? t.account.name : null,
+                          t.status === "PENDING" ? "pendente" : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </div>
                       {unassigned && (
-                        <Link href={`/compras?month=${monthKey(t.competence)}&filtro=pendentes`} className="font-semibold text-accent">
+                        <Link href={pendingHref} className="mt-0.5 inline-block text-[13px] font-medium text-brand">
                           Dizer de quem é
                         </Link>
                       )}
                     </div>
-                  </div>
-                  <div className="text-right">
-                    <div className={`num font-semibold ${isCredit ? "text-ok" : ""}`}>
-                      {isCredit ? "+" : "−"}
-                      {formatBRL(t.amountCents)}
-                    </div>
-                    {myPart && t.splits.length > 1 && (
-                      <div className="num text-xs text-ink-2">sua parte {formatBRL(myPart.amountCents)}</div>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+                    <TxAmount
+                      cents={t.amountCents}
+                      isCredit={isCredit}
+                      date={t.date}
+                      extra={
+                        myPart && t.splits.length > 1 ? (
+                          <div className="num text-[11px] text-ink-2">sua parte {formatBRL(myPart.amountCents)}</div>
+                        ) : null
+                      }
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+            <Link href={`/compras?month=${mk}`} className="block border-t border-line-soft py-3.5 text-center text-sm font-medium text-brand">
+              Ver todas as compras
+            </Link>
           </div>
         )}
       </section>
@@ -181,44 +235,32 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
   );
 }
 
-function Icon({ d, className = "size-5" }: { d: string; className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d={d} />
-    </svg>
-  );
-}
-
 function QuickAction({
   label,
-  d,
+  icon: Icon,
   href,
   form,
-  badge,
+  note,
 }: {
   label: string;
-  d: string;
+  icon: LucideIcon;
   href?: string;
   form?: () => Promise<void>;
-  badge?: number;
+  /** Linha pequena embaixo do rótulo (ex.: "4 sem dono"), em texto, sem badge. */
+  note?: string;
 }) {
-  const circle = (
-    <span className="action-circle relative">
-      <Icon d={d} className="size-6" />
-      {!!badge && (
-        <span className="num absolute -right-0.5 -top-0.5 flex min-w-5 items-center justify-center rounded-full bg-over px-1 text-[11px] font-bold text-white ring-2 ring-paper">
-          {badge}
-        </span>
-      )}
-    </span>
-  );
   const body = (
     <>
-      {circle}
-      <span className="text-xs font-medium text-ink">{label}</span>
+      <span className="flex size-12 items-center justify-center rounded-xl bg-muted text-ink transition-colors group-hover:bg-line">
+        <Icon className="size-5" strokeWidth={1.6} aria-hidden />
+      </span>
+      <span className="text-center text-xs leading-tight text-ink-2">
+        {label}
+        {note && <span className="block text-[11px] font-medium text-brand">{note}</span>}
+      </span>
     </>
   );
-  const cls = "flex flex-col items-center gap-2";
+  const cls = "group flex flex-col items-center gap-2";
   if (form) {
     return (
       <form action={form} className="contents">
@@ -233,65 +275,82 @@ function QuickAction({
   );
 }
 
-/** Faixa de destaque (violeta) com o seu limite do mês. Sem limite, convida a definir um. */
-function LimitBanner({ month, spentCents, limitCents }: { month: string; spentCents: number; limitCents: number | null }) {
-  if (!limitCents) {
-    return (
-      <Link href="/configuracoes" className="relative flex items-center justify-between gap-4 overflow-hidden rounded-3xl bg-accent p-5 text-white">
-        <div className="relative">
-          <div className="font-semibold">Defina um limite para {month}</div>
-          <div className="mt-0.5 text-sm text-white/80">O Prumo avisa quando você chegar perto.</div>
-          <span className="mt-3 inline-block rounded-full bg-white px-3 py-1 text-xs font-bold text-accent-strong">Definir limite</span>
+/** Banner branco com 2 linhas, botão pílula escuro, ilustração e "X". Mostra só o passo mais útil agora. */
+function HomeBanner({
+  month,
+  mk,
+  hasPeople,
+  hasMe,
+  hasLimit,
+}: {
+  month: string;
+  mk: string;
+  hasPeople: boolean;
+  hasMe: boolean;
+  hasLimit: boolean;
+}) {
+  const banner = !hasPeople
+    ? { id: "pessoas", title: "Quem usa o cartão?", text: "Cadastre as pessoas para dividir as compras.", cta: "Cadastrar", href: "/configuracoes?aba=pessoas" }
+    : !hasMe
+      ? { id: "eu", title: "Qual dessas pessoas é você?", text: "Marque para ver só a sua parte aqui.", cta: "Marcar", href: "/configuracoes?aba=pessoas" }
+      : !hasLimit
+        ? { id: `limite-${mk}`, title: `Defina um limite para ${month}`, text: "O Prumo avisa quando você chegar perto.", cta: "Definir limite", href: "/configuracoes?aba=limites" }
+        : null;
+  if (!banner) return null;
+  return (
+    <Dismissible id={banner.id}>
+      <div className="panel flex items-center gap-4 overflow-hidden p-5 pr-4">
+        <div className="min-w-0 flex-1">
+          <p className="pr-6 text-[15px] font-medium leading-snug">{banner.title}</p>
+          <p className="mt-1 text-[13px] leading-snug text-ink-2">{banner.text}</p>
+          <Link href={banner.href} className="btn-sm mt-4">
+            {banner.cta}
+          </Link>
         </div>
-        <Coin />
-      </Link>
-    );
-  }
-  const ratio = spentCents / limitCents;
-  const status = statusOf(ratio);
+        <BannerArt />
+      </div>
+    </Dismissible>
+  );
+}
+
+function BannerArt() {
+  return (
+    <svg viewBox="0 0 96 96" className="mt-4 size-20 shrink-0" aria-hidden>
+      <circle cx="52" cy="50" r="40" fill="var(--color-accent-soft)" />
+      <rect x="18" y="34" width="56" height="36" rx="8" fill="var(--color-brand)" />
+      <rect x="18" y="42" width="56" height="7" fill="var(--color-brand-2)" />
+      <rect x="25" y="57" width="16" height="4" rx="2" fill="#ffffff" opacity="0.7" />
+      <circle cx="72" cy="66" r="14" fill="#ffffff" />
+      <circle cx="72" cy="66" r="10.5" fill="none" stroke="var(--color-brand)" strokeWidth="2.5" />
+      <path d="M67.5 66.5l3 3 6-6.5" fill="none" stroke="var(--color-brand)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** Seu limite do mês: card branco com régua de status. */
+function LimitCard({ month, spentCents, limitCents }: { month: string; spentCents: number; limitCents: number }) {
+  const r = spentCents / limitCents;
+  const status = statusOf(r);
   const left = limitCents - spentCents;
-  const bar = status === "over" ? "bg-[#ffb4a8]" : status === "warn" ? "bg-[#ffd27a]" : "bg-white";
   return (
-    <Link href="/limites" className="relative block overflow-hidden rounded-3xl bg-accent p-5 text-white">
-      <div className="relative flex items-start justify-between gap-4">
+    <Link href="/limites" className="panel block p-5">
+      <div className="flex items-start justify-between gap-3">
         <div>
-          <div className="text-sm text-white/80">Seu limite de {month}</div>
-          <div className="num mt-0.5 text-xl font-bold">
-            {left >= 0 ? `Sobram ${formatBRL(left)}` : `Passou ${formatBRL(-left)}`}
-          </div>
+          <p className="text-[13px] text-ink-2">Seu limite de {month}</p>
+          <p className="mt-1 text-xl font-semibold tracking-tight">
+            {left >= 0 ? "Sobram " : "Passou "}
+            <Money cents={Math.abs(left)} sensitive />
+          </p>
         </div>
-        <span className="num rounded-full bg-white px-3 py-1 text-xs font-bold text-accent-strong">{Math.round(ratio * 100)}%</span>
+        <StatusTag status={status} />
       </div>
-      <div className="relative mt-4 h-2 overflow-hidden rounded-full bg-white/25">
-        <div className={`h-full rounded-full ${bar}`} style={{ width: `${Math.min(ratio, 1) * 100}%` }} />
+      <ProgressBar spentCents={spentCents} limitCents={limitCents} label={`Seu limite de ${month}`} />
+      <div className="flex justify-between text-xs text-ink-3">
+        <span>
+          <Money cents={spentCents} sensitive centsClassName="" /> de <Money cents={limitCents} sensitive centsClassName="" />
+        </span>
+        <span className="num">{Math.round(r * 100)}%</span>
       </div>
-      <div className="num relative mt-2 text-xs text-white/80">
-        {formatBRL(spentCents)} de {formatBRL(limitCents)}
-      </div>
-    </Link>
-  );
-}
-
-function Coin() {
-  return (
-    <span className="relative flex size-16 shrink-0 items-center justify-center rounded-full bg-white/20 text-2xl font-bold" aria-hidden>
-      R$
-    </span>
-  );
-}
-
-function FilterChip({ href, active, label, color }: { href: string; active: boolean; label: string; color?: string | null }) {
-  return (
-    <Link
-      href={href}
-      scroll={false}
-      aria-current={active ? "true" : undefined}
-      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${
-        active ? "bg-ink text-white" : "bg-surface text-ink-2 hover:text-ink"
-      }`}
-    >
-      {color !== undefined && <span className="size-2.5 rounded-full" style={{ backgroundColor: color ?? "#141417" }} />}
-      {label}
     </Link>
   );
 }

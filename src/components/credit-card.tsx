@@ -89,7 +89,7 @@ export function CreditCard({
     <article
       style={{ background }}
       aria-label={`Cartão ${card.name}`}
-      className={`relative flex aspect-[1.6/1] w-[84%] max-w-[340px] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-xl p-5 shadow-[0_18px_40px_-20px_rgb(4_61_32/0.55)] transition-transform has-[a:active]:scale-[0.985] ${
+      className={`relative flex aspect-[1.6/1] w-[84%] max-w-[340px] shrink-0 snap-start flex-col justify-between overflow-hidden rounded-xl p-5 transition-transform has-[a:active]:scale-[0.985] ${
         light ? "text-ink" : "text-white"
       } ${selected ? "outline-2 outline-offset-2 outline-brand" : ""}`}
     >

@@ -21,14 +21,6 @@ export default function Loading() {
         <CreditCardSkeleton />
         <CreditCardSkeleton />
       </div>
-      <div className="grid grid-cols-4 gap-2">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="flex flex-col items-center gap-2">
-            <Skeleton className="size-12 rounded-xl" />
-            <Skeleton className="h-3 w-14" />
-          </div>
-        ))}
-      </div>
       <ListSkeleton />
     </div>
   );

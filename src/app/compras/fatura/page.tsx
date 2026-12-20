@@ -51,7 +51,7 @@ const STATUS: Record<BillStatus, { label: string; className: string; icon: Lucid
 export default async function Fatura({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string; cartao?: string; aba?: string }>;
+  searchParams: Promise<{ month?: string; cartao?: string; aba?: string; pessoa?: string }>;
 }) {
   const sp = await searchParams;
   const aba = sp.aba === "cartoes" ? "cartoes" : "tudo";
@@ -81,11 +81,15 @@ export default async function Fatura({
   const mk = monthKey(month);
   const abaQ = aba === "cartoes" ? "&aba=cartoes" : "";
   /** month: null = sem mês (abre a fatura padrão daquele cartão). */
-  const href = (q: { month?: string | null; cartao?: string; aba?: string }) => {
+  // Filtro da lista por pessoa: id de Person ou "sem-dono".
+  const pessoa = sp.pessoa === "sem-dono" || people.some((p) => p.id === sp.pessoa) ? sp.pessoa! : null;
+  const pessoaQ = pessoa ? `&pessoa=${pessoa}` : "";
+  const href = (q: { month?: string | null; cartao?: string; aba?: string; pessoa?: string | null }) => {
     const m = q.month === undefined ? mk : q.month;
     const c = q.cartao ?? selected?.id;
     const a = q.aba ?? aba;
-    const params = [m && `month=${m}`, c && `cartao=${c}`, a === "cartoes" && "aba=cartoes"].filter(Boolean).join("&");
+    const p = q.pessoa === undefined ? pessoa : q.pessoa;
+    const params = [m && `month=${m}`, c && `cartao=${c}`, a === "cartoes" && "aba=cartoes", p && `pessoa=${p}`].filter(Boolean).join("&");
     return `/compras/fatura?${params}`;
   };
 
@@ -171,7 +175,25 @@ export default async function Fatura({
     };
   });
 
-  const canSelect = people.length > 0 && txs.some((t) => t.type === "DEBIT");
+  // Quanto cada pessoa tem nesta fatura (estornos já descontados) e o que está sem dono.
+  const unassignedTxs = txs.filter((t) => t.type === "DEBIT" && !t.ignored && t.splits.length === 0);
+  const personFilters = [
+    ...people
+      .map((p) => ({ id: p.id, name: p.name, color: p.color as string | null, cents: current.amounts.perPerson.get(p.id) ?? 0 }))
+      .filter((f) => f.cents > 0 || f.id === pessoa),
+    ...(unassignedTxs.length || pessoa === "sem-dono"
+      ? [{ id: "sem-dono", name: "Sem dono", color: null, cents: unassignedTxs.reduce((s, t) => s + t.amountCents, 0) }]
+      : []),
+  ];
+  const activeFilter = personFilters.find((f) => f.id === pessoa) ?? null;
+  const listed = !pessoa
+    ? txs
+    : pessoa === "sem-dono"
+      ? unassignedTxs
+      : txs.filter((t) => t.type === "DEBIT" && t.splits.some((s) => s.personId === pessoa));
+  const shareOf = (t: (typeof txs)[number]) => t.splits.find((s) => s.personId === pessoa)?.amountCents ?? null;
+
+  const canSelect = people.length > 0 && listed.some((t) => t.type === "DEBIT");
   const ownerName = (t: (typeof txs)[number]) => t.splits.map((s) => s.person.name).join(" e ");
   const cardName = (t: (typeof txs)[number]) => t.account.displayName || t.account.name;
 
@@ -225,7 +247,7 @@ export default async function Fatura({
 
       {/* Filtros + gráfico */}
       <BillChartSection
-        toolbar={<MonthPicker month={month} basePath="/compras/fatura" extra={`&cartao=${selected.id}${abaQ}`} />}
+        toolbar={<MonthPicker month={month} basePath="/compras/fatura" extra={`&cartao=${selected.id}${abaQ}${pessoaQ}`} />}
         between={
           accounts.length > 1 ? (
             <nav className="tabs" aria-label="Filtrar por cartão">
@@ -339,6 +361,47 @@ export default async function Fatura({
               Compras desta fatura
             </SectionTitle>
 
+            {personFilters.length > 0 && (
+              <div className="mb-3 space-y-3">
+                <nav className="tabs" aria-label="Filtrar por pessoa">
+                  <Link href={href({ pessoa: null })} scroll={false} aria-current={!pessoa ? "true" : undefined} className="tab">
+                    Todas
+                  </Link>
+                  {personFilters.map((f) => (
+                    <Link
+                      key={f.id}
+                      href={href({ pessoa: f.id })}
+                      scroll={false}
+                      aria-current={f.id === pessoa ? "true" : undefined}
+                      className="tab inline-flex items-center gap-1.5"
+                    >
+                      {f.color && <PersonDot color={f.color} />}
+                      {f.name}
+                      <span className="text-ink-3">
+                        <Money cents={f.cents} sensitive centsClassName="" />
+                      </span>
+                    </Link>
+                  ))}
+                </nav>
+                {activeFilter && (
+                  <div className="panel flex items-center justify-between gap-3 px-4 py-3.5">
+                    <div className="min-w-0">
+                      <p className="truncate text-[13px] text-ink-2">
+                        {activeFilter.id === "sem-dono" ? "Sem dono nesta fatura" : `Parte de ${activeFilter.name} nesta fatura`}
+                      </p>
+                      <p className="text-xs text-ink-3">
+                        {listed.length} {listed.length === 1 ? "compra" : "compras"}
+                        {activeFilter.id !== "sem-dono" && " · estornos já descontados"}
+                      </p>
+                    </div>
+                    <p className="shrink-0 text-xl font-semibold tracking-tight">
+                      <Money cents={activeFilter.cents} sensitive />
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+
             {people.length === 0 && txs.length > 0 && (
               <div className="mb-3">
                 <Notice action={<Link href="/configuracoes?aba=pessoas" className="btn-sm">Cadastrar</Link>}>
@@ -347,8 +410,8 @@ export default async function Fatura({
               </div>
             )}
 
-            {txs.length === 0 ? (
-              <EmptyState icon={Receipt}>Nenhuma compra nesta fatura</EmptyState>
+            {listed.length === 0 ? (
+              <EmptyState icon={Receipt}>{pessoa ? "Nenhuma compra desta pessoa nesta fatura" : "Nenhuma compra nesta fatura"}</EmptyState>
             ) : (
               <div className="panel overflow-hidden">
                 {canSelect && (
@@ -357,8 +420,9 @@ export default async function Fatura({
                   </div>
                 )}
                 <ul className="divide-y divide-line-soft">
-                  {txs.map((t) => {
+                  {listed.map((t) => {
                     const isCredit = t.type === "CREDIT";
+                    const share = pessoa && t.splits.length > 1 ? shareOf(t) : null;
                     const name = t.merchantName ?? t.description;
                     const category = isCredit ? "Pagamento ou estorno" : categoryOf(t);
                     const unassigned = !isCredit && !t.splits.length && !t.ignored;
@@ -395,7 +459,18 @@ export default async function Fatura({
                                 {unassigned && <span className="mt-0.5 block text-[13px] font-medium text-brand">Dizer de quem é</span>}
                                 {t.ignored && <span className="mt-0.5 block text-xs text-ink-3">Não conta nos limites</span>}
                               </div>
-                              <TxAmount cents={t.amountCents} isCredit={isCredit} date={t.date} />
+                              <TxAmount
+                                cents={t.amountCents}
+                                isCredit={isCredit}
+                                date={t.date}
+                                extra={
+                                  share != null && (
+                                    <div className="mt-0.5 text-xs text-ink-2">
+                                      parte <Money cents={share} sensitive centsClassName="" />
+                                    </div>
+                                  )
+                                }
+                              />
                             </>
                           }
                           detail={

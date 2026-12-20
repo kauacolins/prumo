@@ -67,24 +67,30 @@ const sum = (xs: { amountCents: number }[]) => xs.reduce((s, x) => s + x.amountC
 /**
  * Valor da fatura de uma competência, do jeito que o banco calcula: compras menos estornos e créditos
  * (o pagamento da fatura anterior não conta). Se a fatura já fechou, vale o total informado pelo banco.
- * "Minha parte" desconta as compras minhas que foram estornadas (crédito de mesmo valor, até 120 dias depois).
+ * A parte de cada pessoa desconta as compras dela que foram estornadas (crédito de mesmo valor, até
+ * 120 dias depois). `perPerson` tem a parte de quem tem compra na fatura; `myCents`, a de `meId`.
  */
 export async function getBillAmounts(accountId: string, competence: Date, meId: string | null) {
   const range = { gte: competence, lt: addMonths(competence, 1) };
-  const mySplits = { where: { personId: meId ?? "" }, select: { amountCents: true } };
+  const splits = { select: { personId: true, amountCents: true } };
   const [closedBill, txs] = await Promise.all([
     prisma.bill.findFirst({ where: { accountId, dueDate: range }, orderBy: { dueDate: "desc" } }),
     prisma.transaction.findMany({
       where: { accountId, competence: range, ignored: false },
-      select: { date: true, type: true, amountCents: true, description: true, pluggyCategory: true, splits: mySplits },
+      select: { date: true, type: true, amountCents: true, description: true, pluggyCategory: true, splits },
     }),
   ]);
 
   const debits = txs.filter((t) => t.type === "DEBIT");
   const credits = txs.filter((t) => t.type === "CREDIT" && !isBillPayment(t)).sort((a, b) => a.date.getTime() - b.date.getTime());
 
-  let myCents = sum(debits.flatMap((t) => t.splits));
-  if (meId && credits.length) {
+  const perPerson = new Map<string, number>();
+  const add = (xs: { personId: string; amountCents: number }[], sign: 1 | -1) => {
+    for (const x of xs) perPerson.set(x.personId, (perPerson.get(x.personId) ?? 0) + sign * x.amountCents);
+  };
+  for (const t of debits) add(t.splits, 1);
+
+  if (credits.length) {
     const dates = credits.map((c) => c.date.getTime());
     const candidates = await prisma.transaction.findMany({
       where: {
@@ -93,7 +99,7 @@ export async function getBillAmounts(accountId: string, competence: Date, meId: 
         amountCents: { in: credits.map((c) => c.amountCents) },
         date: { gte: new Date(Math.min(...dates) - 120 * DAY), lte: new Date(Math.max(...dates) + DAY) },
       },
-      select: { id: true, date: true, amountCents: true, splits: mySplits },
+      select: { id: true, date: true, amountCents: true, splits },
       orderBy: { date: "desc" },
     });
     const used = new Set<string>();
@@ -103,15 +109,17 @@ export async function getBillAmounts(accountId: string, competence: Date, meId: 
       );
       if (!match) continue;
       used.add(match.id);
-      myCents -= sum(match.splits);
+      add(match.splits, -1);
     }
   }
+  for (const [id, cents] of perPerson) perPerson.set(id, Math.max(0, cents));
 
   return {
     closed: !!closedBill,
     bill: closedBill,
     totalCents: closedBill ? closedBill.totalAmountCents : Math.max(0, sum(debits) - sum(credits)),
-    myCents: Math.max(0, myCents),
+    myCents: meId ? (perPerson.get(meId) ?? 0) : 0,
+    perPerson,
   };
 }
 

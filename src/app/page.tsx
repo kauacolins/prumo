@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Bell, BellRing, CreditCard as CardIcon, Gauge, ListChecks, Receipt, RefreshCw, type LucideIcon } from "lucide-react";
+import { Bell, BellRing, CreditCard as CardIcon, Receipt } from "lucide-react";
 import { formatBRL, monthKey, monthLabel, monthStart } from "@/lib/money";
 import { categoryOf, getMonthSummary, ratio } from "@/lib/reports";
 import { daysUntil, getHomeCards, getRecentTransactions } from "@/lib/home";
@@ -10,7 +10,6 @@ import { TxAmount, TxTile } from "@/components/tx";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/auth";
 import { EmptyState, Money, ProgressBar, SectionTitle, StatusTag, statusOf } from "@/components/ui";
-import { syncNowAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -85,7 +84,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
           {/* Carrossel de cartões: o próximo aparece cortado na borda */}
           <section
             aria-label="Cartões"
-            className="no-scrollbar -mx-5 -mt-3 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-5 px-5 pb-4 pt-3"
+            className="no-scrollbar -mx-5 -my-1 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-5 px-5 py-1"
           >
             {cards.map((c) => (
               <CreditCard
@@ -100,19 +99,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
             ))}
             <span aria-hidden className="w-2 shrink-0" />
           </section>
-
-          {/* Ações rápidas */}
-          <nav aria-label="Ações rápidas" className="grid grid-cols-4 gap-2">
-            <QuickAction label="Sincronizar" icon={RefreshCw} form={syncNowAction} />
-            <QuickAction
-              label="Classificar"
-              icon={ListChecks}
-              href={pendingHref}
-              note={summary.unassignedCount > 0 ? `${summary.unassignedCount} sem dono` : undefined}
-            />
-            <QuickAction label="Compras" icon={Receipt} href={`/compras?month=${mk}`} />
-            <QuickAction label="Limites" icon={Gauge} href={`/limites?month=${mk}`} />
-          </nav>
 
           <HomeBanner
             month={month}
@@ -235,45 +221,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
   );
 }
 
-function QuickAction({
-  label,
-  icon: Icon,
-  href,
-  form,
-  note,
-}: {
-  label: string;
-  icon: LucideIcon;
-  href?: string;
-  form?: () => Promise<void>;
-  /** Linha pequena embaixo do rótulo (ex.: "4 sem dono"), em texto, sem badge. */
-  note?: string;
-}) {
-  const body = (
-    <>
-      <span className="flex size-12 items-center justify-center rounded-xl bg-muted text-ink transition-colors group-hover:bg-line">
-        <Icon className="size-5" strokeWidth={1.6} aria-hidden />
-      </span>
-      <span className="text-center text-xs leading-tight text-ink-2">
-        {label}
-        {note && <span className="block text-[11px] font-medium text-brand">{note}</span>}
-      </span>
-    </>
-  );
-  const cls = "group flex flex-col items-center gap-2";
-  if (form) {
-    return (
-      <form action={form} className="contents">
-        <button className={cls}>{body}</button>
-      </form>
-    );
-  }
-  return (
-    <Link href={href!} className={cls}>
-      {body}
-    </Link>
-  );
-}
 
 /** Banner branco com 2 linhas, botão pílula escuro, ilustração e "X". Mostra só o passo mais útil agora. */
 function HomeBanner({

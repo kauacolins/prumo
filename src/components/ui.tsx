@@ -221,8 +221,8 @@ export function Notice({ children, tone = "info", action }: { children: React.Re
 }
 
 /** Esqueleto cinza suave para estados de carregamento. */
-export function Skeleton({ className = "" }: { className?: string }) {
-  return <div className={`animate-pulse rounded-md bg-line-soft ${className}`} aria-hidden />;
+export function Skeleton({ className = "", style }: { className?: string; style?: React.CSSProperties }) {
+  return <div className={`animate-pulse rounded-md bg-line-soft ${className}`} style={style} aria-hidden />;
 }
 
 /**

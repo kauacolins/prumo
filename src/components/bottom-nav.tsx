@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Gauge, House, Receipt, Settings } from "lucide-react";
+import { CreditCard, House, Receipt, Settings } from "lucide-react";
 
 const items = [
   { href: "/", label: "Início", icon: House },
-  { href: "/limites", label: "Limites", icon: Gauge },
+  { href: "/compras/fatura", label: "Fatura", icon: CreditCard },
   { href: "/compras", label: "Compras", icon: Receipt },
   { href: "/configuracoes", label: "Ajustes", icon: Settings },
 ];
@@ -14,7 +14,12 @@ const items = [
 /** Navbar flutuante no rodapé: branca, cantos discretos, sombra suave; o item ativo em verde com um traço em cima. */
 export function BottomNav() {
   const pathname = usePathname();
-  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
+  // O item mais específico vence: em /compras/fatura fica ativa a Fatura, não Compras.
+  const isActive = (href: string) => {
+    if (href === "/") return pathname === "/";
+    const match = (h: string) => pathname === h || pathname.startsWith(`${h}/`);
+    return match(href) && !items.some((i) => i.href.length > href.length && i.href.startsWith(href) && match(i.href));
+  };
 
   return (
     <nav

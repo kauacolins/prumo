@@ -58,6 +58,7 @@ model Account {
   updatedAt           DateTime      @updatedAt
   transactions        Transaction[]
   bills               Bill[]
+  billPaymentMarks    BillPaymentMark[]
 }
 
 model Bill {
@@ -66,7 +67,20 @@ model Bill {
   account          Account       @relation(fields: [accountId], references: [id], onDelete: Cascade)
   dueDate          DateTime
   totalAmountCents Int
+  /// Marcada como paga no app (Fatura > Marcar como paga). A Pluggy não informa isso.
+  paidAt           DateTime?
   transactions     Transaction[]
+}
+
+/// Fatura marcada como paga num mês em que a Pluggy não trouxe a fatura (Bill). competence = 1º dia do mês, UTC.
+model BillPaymentMark {
+  id         String   @id @default(cuid())
+  accountId  String
+  account    Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  competence DateTime
+  paidAt     DateTime @default(now())
+
+  @@unique([accountId, competence])
 }
 
 /// id = transactionId da Pluggy. amountCents é sempre positivo; a direção vem de `type`.

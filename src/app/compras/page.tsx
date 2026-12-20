@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CircleCheck, Receipt } from "lucide-react";
+import { ChevronRight, CircleCheck, Receipt } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { addMonths, formatBRL, monthKey, parseMonth } from "@/lib/money";
 import { categoryOf, listCategories } from "@/lib/reports";
@@ -67,6 +67,10 @@ export default async function Compras({
       <nav aria-label="Filtro" className="tabs">
         {tab(null, "Todas")}
         {tab("pendentes", "Sem dono")}
+        <Link href="/compras/fatura" className="ml-auto inline-flex min-h-11 shrink-0 items-center gap-1 text-sm font-medium text-brand">
+          Ver fatura
+          <ChevronRight className="size-4" strokeWidth={1.75} aria-hidden />
+        </Link>
       </nav>
 
       {people.length === 0 && (

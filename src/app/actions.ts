@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireUser } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { parseBRLToCents } from "@/lib/money";
+import { addMonths, parseBRLToCents, parseMonth } from "@/lib/money";
 import { applyRulesToUnassigned } from "@/lib/rules";
 import { propagateToInstallments } from "@/lib/installments";
 import { syncAllItems, syncItem } from "@/lib/sync";
@@ -241,5 +241,50 @@ export async function updateCardAction(fd: FormData) {
       color: useBankColor || !/^#[0-9a-f]{6}$/i.test(color) ? null : color,
     },
   });
+  done();
+}
+
+// ---------- Fatura paga ----------
+
+/** Cartões e mês do formulário da Fatura (accountIds repetido, month = AAAA-MM). */
+async function billScope(fd: FormData) {
+  const ids = [...new Set(fd.getAll("accountIds").map(String).filter(Boolean))];
+  const month = str(fd, "month");
+  if (!ids.length || !/^\d{4}-\d{2}$/.test(month)) return null;
+  const competence = parseMonth(month);
+  const accounts = await prisma.account.findMany({ where: { id: { in: ids }, type: "CREDIT" }, select: { id: true } });
+  return { accountIds: accounts.map((a) => a.id), competence, range: { gte: competence, lt: addMonths(competence, 1) } };
+}
+
+/**
+ * Marca a fatura do mês como paga. Com a fatura da Pluggy (Bill), grava nela; sem ela, guarda a marca
+ * por cartão + competência (BillPaymentMark).
+ */
+export async function markBillPaidAction(fd: FormData) {
+  await requireUser();
+  const scope = await billScope(fd);
+  if (!scope) return;
+  const now = new Date();
+  for (const accountId of scope.accountIds) {
+    const bills = await prisma.bill.updateMany({ where: { accountId, dueDate: scope.range }, data: { paidAt: now } });
+    if (bills.count === 0) {
+      await prisma.billPaymentMark.upsert({
+        where: { accountId_competence: { accountId, competence: scope.competence } },
+        create: { accountId, competence: scope.competence, paidAt: now },
+        update: { paidAt: now },
+      });
+    }
+  }
+  done();
+}
+
+export async function unmarkBillPaidAction(fd: FormData) {
+  await requireUser();
+  const scope = await billScope(fd);
+  if (!scope) return;
+  await prisma.$transaction([
+    prisma.bill.updateMany({ where: { accountId: { in: scope.accountIds }, dueDate: scope.range }, data: { paidAt: null } }),
+    prisma.billPaymentMark.deleteMany({ where: { accountId: { in: scope.accountIds }, competence: scope.competence } }),
+  ]);
   done();
 }

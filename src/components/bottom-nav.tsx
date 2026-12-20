@@ -2,38 +2,16 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-
-const icon = {
-  home: <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" />,
-  limits: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 12 16 8" />
-      <path d="M12 3v2M21 12h-2M5 12H3M18.4 5.6 17 7M5.6 5.6 7 7" />
-    </>
-  ),
-  purchases: (
-    <>
-      <rect x="2.5" y="5" width="19" height="14" rx="2.5" />
-      <path d="M2.5 10h19M6.5 15h4" />
-    </>
-  ),
-  settings: (
-    <>
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
-    </>
-  ),
-};
+import { Gauge, House, Receipt, Settings } from "lucide-react";
 
 const items = [
-  { href: "/", label: "Início", icon: icon.home },
-  { href: "/limites", label: "Limites", icon: icon.limits },
-  { href: "/compras", label: "Compras", icon: icon.purchases },
-  { href: "/configuracoes", label: "Ajustes", icon: icon.settings },
+  { href: "/", label: "Início", icon: House },
+  { href: "/limites", label: "Limites", icon: Gauge },
+  { href: "/compras", label: "Compras", icon: Receipt },
+  { href: "/configuracoes", label: "Ajustes", icon: Settings },
 ];
 
-/** Barra de navegação inferior: flutuante, branca e em pílula. */
+/** Navbar flutuante no rodapé: branca, cantos discretos, sombra suave; o item ativo em verde com um traço em cima. */
 export function BottomNav() {
   const pathname = usePathname();
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
@@ -41,33 +19,22 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Navegação principal"
-      className="fixed inset-x-0 bottom-0 z-50 px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] pointer-events-none"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-50 px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]"
     >
-      <ul className="pointer-events-auto mx-auto flex max-w-sm items-stretch justify-between gap-1 rounded-full bg-surface p-1.5 shadow-[0_10px_30px_-8px_rgb(17_17_20/0.25)] ring-1 ring-line backdrop-blur-md">
-        {items.map((item) => {
-          const active = isActive(item.href);
+      <ul className="pointer-events-auto mx-auto flex max-w-sm items-stretch justify-between gap-1 rounded-xl bg-surface px-1.5 shadow-[0_12px_32px_-12px_rgb(18_20_18/0.28)]">
+        {items.map(({ href, label, icon: Icon }) => {
+          const active = isActive(href);
           return (
-            <li key={item.href} className="flex-1">
+            <li key={href} className="flex-1">
               <Link
-                href={item.href}
+                href={href}
                 aria-current={active ? "page" : undefined}
-                className={`relative flex flex-col items-center gap-0.5 rounded-full px-2 py-2 text-[11px] font-semibold transition-colors ${
-                  active ? "bg-paper text-ink" : "text-ink-3 hover:text-ink"
+                className={`flex flex-col items-center gap-0.5 border-t-2 px-2 pb-2 pt-2.5 text-[11px] font-medium transition-colors ${
+                  active ? "border-brand text-ink" : "border-transparent text-ink-3 hover:text-ink"
                 }`}
               >
-                <svg
-                  viewBox="0 0 24 24"
-                  className={`mt-0.5 size-5 ${active ? "text-accent" : ""}`}
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={1.8}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden
-                >
-                  {item.icon}
-                </svg>
-                {item.label}
+                <Icon className={`size-5 ${active ? "text-brand" : ""}`} strokeWidth={active ? 2 : 1.6} aria-hidden />
+                {label}
               </Link>
             </li>
           );

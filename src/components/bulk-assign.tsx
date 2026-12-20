@@ -108,13 +108,13 @@ export function BulkAssignBar({ people }: { people: Person[] }) {
             <div
               role="region"
               aria-label="Compras selecionadas"
-              className="mx-auto max-w-md space-y-3 rounded-3xl bg-ink p-3 text-surface shadow-[0_10px_30px_-8px_rgb(17_17_20/0.45)]"
+              className="mx-auto max-w-md space-y-3 rounded-xl bg-brand p-3 text-white shadow-[0_14px_34px_-12px_rgb(4_61_32/0.6)]"
             >
               <div className="flex items-center justify-between gap-3 px-1">
                 <span className="num text-sm font-semibold" aria-live="polite">
                   {selected} {selected === 1 ? "selecionada" : "selecionadas"}
                 </span>
-                <button type="button" onClick={() => setAll(false)} className="text-xs text-surface/70 hover:text-surface">
+                <button type="button" onClick={() => setAll(false)} className="min-h-8 px-2 text-xs text-white/70 hover:text-white">
                   Limpar
                 </button>
               </div>
@@ -127,7 +127,7 @@ export function BulkAssignBar({ people }: { people: Person[] }) {
                       name="personId"
                       value={p.id}
                       disabled={pending}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-surface/10 px-3.5 py-2 text-sm font-medium hover:bg-surface/20 disabled:opacity-50"
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-white/10 px-3.5 text-sm font-medium hover:bg-white/20 disabled:opacity-50"
                     >
                       <PersonDot color={p.color} /> {p.name}
                     </button>
@@ -135,7 +135,7 @@ export function BulkAssignBar({ people }: { people: Person[] }) {
                   <button
                     type="button"
                     onClick={() => setPicking(false)}
-                    className="rounded-full px-3 py-2 text-sm text-surface/70 hover:text-surface"
+                    className="min-h-10 rounded-lg px-3 text-sm text-white/70 hover:text-white"
                   >
                     Voltar
                   </button>
@@ -143,7 +143,7 @@ export function BulkAssignBar({ people }: { people: Person[] }) {
               ) : (
                 <div className="flex gap-2">
                   {me && (
-                    <button name="personId" value={me.id} disabled={pending} className="btn-primary flex-1 py-2.5">
+                    <button name="personId" value={me.id} disabled={pending} className="flex min-h-12 flex-1 items-center justify-center rounded-[10px] bg-white px-4 text-sm font-semibold text-brand hover:bg-white/90 disabled:opacity-60">
                       {pending ? "Salvando…" : "Atribuir a mim"}
                     </button>
                   )}
@@ -152,7 +152,7 @@ export function BulkAssignBar({ people }: { people: Person[] }) {
                       type="button"
                       disabled={pending}
                       onClick={() => setPicking(true)}
-                      className="flex-1 rounded-full bg-surface/10 px-4 py-2.5 text-sm font-semibold hover:bg-surface/20 disabled:opacity-50"
+                      className="min-h-12 flex-1 rounded-[10px] bg-white/10 px-4 text-sm font-semibold hover:bg-white/20 disabled:opacity-50"
                     >
                       {me ? "Outra pessoa" : "Atribuir a…"}
                     </button>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ChevronLeft, ChevronRight, EllipsisVertical, Info, type LucideIcon } from "lucide-react";
 import { addMonths, formatBRL, monthKey, monthLabel } from "@/lib/money";
 
 // ---------- Status de limite (reservado: sempre com ícone + texto, nunca só cor) ----------
@@ -57,9 +58,9 @@ export function ProgressBar({
       aria-valuemax={limitCents / 100}
       aria-valuenow={spentCents / 100}
       aria-valuetext={`${formatBRL(spentCents)} de ${formatBRL(limitCents)} (${Math.round(ratio * 100)}%)`}
-      className={`my-2 overflow-hidden rounded-full bg-line-soft ${size === "lg" ? "h-3" : "h-2"}`}
+      className={`my-2 overflow-hidden rounded-sm bg-line-soft ${size === "lg" ? "h-3" : "h-2"}`}
     >
-      <div className={`h-full rounded-full ${STATUS[status].bg}`} style={{ width: `${Math.min(ratio, 1) * 100}%` }} />
+      <div className={`h-full rounded-sm ${STATUS[status].bg}`} style={{ width: `${Math.min(ratio, 1) * 100}%` }} />
     </div>
   );
 }
@@ -112,25 +113,17 @@ export function LimitLine({
 
 export function MonthPicker({ month, basePath, extra = "" }: { month: Date; basePath: string; extra?: string }) {
   const link = (d: Date) => `${basePath}?month=${monthKey(d)}${extra}`;
-  const arrow = "flex size-9 items-center justify-center rounded-full text-ink-2 hover:bg-line-soft hover:text-ink";
+  const arrow = "flex size-9 items-center justify-center rounded-lg text-ink-2 hover:bg-muted hover:text-ink";
   return (
-    <div className="flex items-center gap-1">
-      <Link className={arrow} href={link(addMonths(month, -1))} aria-label="Mês anterior">
-        <Chevron dir="left" />
+    <div className="panel flex items-center gap-1 p-1">
+      <Link className={arrow} href={link(addMonths(month, -1))} aria-label="Mês anterior" scroll={false}>
+        <ChevronLeft className="size-[18px]" strokeWidth={1.75} aria-hidden />
       </Link>
-      <span className="inline-block min-w-36 text-center font-display text-lg font-medium first-letter:uppercase">{monthLabel(month)}</span>
-      <Link className={arrow} href={link(addMonths(month, 1))} aria-label="Próximo mês">
-        <Chevron dir="right" />
+      <span className="inline-block min-w-32 text-center text-sm font-medium first-letter:uppercase">{monthLabel(month)}</span>
+      <Link className={arrow} href={link(addMonths(month, 1))} aria-label="Próximo mês" scroll={false}>
+        <ChevronRight className="size-[18px]" strokeWidth={1.75} aria-hidden />
       </Link>
     </div>
-  );
-}
-
-function Chevron({ dir }: { dir: "left" | "right" }) {
-  return (
-    <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d={dir === "left" ? "M10 3.5 5.5 8l4.5 4.5" : "M6 3.5 10.5 8 6 12.5"} />
-    </svg>
   );
 }
 
@@ -149,30 +142,108 @@ export function PersonTag({ name, color }: { name: string; color: string }) {
   );
 }
 
-export function PageTitle({ children, aside }: { children: React.ReactNode; aside?: React.ReactNode }) {
+export function PageTitle({ children, aside, subtitle }: { children: React.ReactNode; aside?: React.ReactNode; subtitle?: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-2xl font-bold tracking-tight">{children}</h1>
+      <div>
+        <h1 className="text-[23px] font-semibold tracking-tight">{children}</h1>
+        {subtitle && <p className="mt-0.5 text-[13px] text-ink-2">{subtitle}</p>}
+      </div>
       {aside}
     </div>
   );
 }
 
-export function SectionTitle({ children, aside }: { children: React.ReactNode; aside?: React.ReactNode }) {
+export type MenuItem = { label: string; href: string };
+
+/** Título de seção (15–16px medium) com o "⋮" à direita, que abre um menu de atalhos. */
+export function SectionTitle({ children, menu, aside }: { children: React.ReactNode; menu?: MenuItem[]; aside?: React.ReactNode }) {
   return (
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-      <h2 className="text-lg font-bold tracking-tight">{children}</h2>
-      {aside}
+    <div className="mb-3 flex items-center justify-between gap-3">
+      <h2 className="text-base font-medium tracking-tight">{children}</h2>
+      <div className="flex items-center gap-1">
+        {aside}
+        {menu && menu.length > 0 && <SectionMenu items={menu} label={typeof children === "string" ? children : "seção"} />}
+      </div>
     </div>
   );
 }
 
-/** Tela vazia: diz o que fazer. */
-export function EmptyState({ children, action }: { children: React.ReactNode; action?: React.ReactNode }) {
+function SectionMenu({ items, label }: { items: MenuItem[]; label: string }) {
   return (
-    <div className="panel flex flex-col items-start gap-3 p-5 text-sm text-ink-2">
-      <p>{children}</p>
+    <details className="group relative">
+      <summary
+        className="flex size-9 cursor-pointer list-none items-center justify-center rounded-lg text-ink-2 hover:bg-surface hover:text-ink [&::-webkit-details-marker]:hidden"
+        aria-label={`Mais opções: ${label}`}
+      >
+        <EllipsisVertical className="size-[18px]" strokeWidth={1.75} aria-hidden />
+      </summary>
+      <ul className="panel absolute right-0 top-10 z-30 min-w-44 overflow-hidden p-1.5">
+        {items.map((it) => (
+          <li key={it.href}>
+            <Link href={it.href} className="block rounded-md px-3 py-2.5 text-sm hover:bg-muted">
+              {it.label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/** Tela/lista vazia: card branco, ícone em círculo cinza e o que fazer. */
+export function EmptyState({ children, action, icon: Icon }: { children: React.ReactNode; action?: React.ReactNode; icon?: LucideIcon }) {
+  return (
+    <div className="panel flex flex-col items-center gap-3 px-6 py-8 text-center">
+      {Icon && (
+        <span className="flex size-12 items-center justify-center rounded-xl bg-muted text-ink-2">
+          <Icon className="size-5" strokeWidth={1.75} aria-hidden />
+        </span>
+      )}
+      <p className="max-w-xs text-sm text-ink-2">{children}</p>
       {action}
     </div>
+  );
+}
+
+/** Aviso: card branco com o ícone "i" e texto cinza pequeno. */
+export function Notice({ children, tone = "info", action }: { children: React.ReactNode; tone?: "info" | "warn" | "over"; action?: React.ReactNode }) {
+  const ring = tone === "over" ? "text-over" : tone === "warn" ? "text-warn" : "text-ink-2";
+  return (
+    <div className="panel flex items-start gap-3 p-4">
+      <Info className={`mt-0.5 size-[18px] shrink-0 ${ring}`} strokeWidth={1.75} aria-hidden />
+      <div className="min-w-0 flex-1 text-[13px] leading-relaxed text-ink-2">
+        {children}
+        {action && <div className="mt-3">{action}</div>}
+      </div>
+    </div>
+  );
+}
+
+/** Esqueleto cinza suave para estados de carregamento. */
+export function Skeleton({ className = "" }: { className?: string }) {
+  return <div className={`animate-pulse rounded-md bg-line-soft ${className}`} aria-hidden />;
+}
+
+/**
+ * Valor em reais com os centavos menores (R$ 3.450<small>,00</small>).
+ * `sensitive` some quando o olho do Início está fechado.
+ */
+export function Money({ cents, sign, sensitive = false, centsClassName = "text-[0.6em]" }: { cents: number; sign?: "+" | "-"; sensitive?: boolean; centsClassName?: string }) {
+  const text = formatBRL(Math.abs(cents));
+  const i = text.lastIndexOf(",");
+  const whole = (sign ? (sign === "-" ? "-" : "+") : cents < 0 ? "-" : "") + text.slice(0, i);
+  const shown = (
+    <span className="num">
+      {whole}
+      <span className={centsClassName}>{text.slice(i)}</span>
+    </span>
+  );
+  if (!sensitive) return shown;
+  return (
+    <>
+      <span className="money-shown">{shown}</span>
+      <span className="money-hidden num" aria-label="Valor oculto">R$ ••••</span>
+    </>
   );
 }

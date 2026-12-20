@@ -205,34 +205,55 @@ function competenceFor(
 ) {
   if (account.type !== "CREDIT") return monthStart(date);
   if (billDueDate) return monthStart(billDueDate);
-  const closeDay = account.closeDate?.getUTCDate() ?? inferredCloseDay;
-  if (closeDay && account.dueDate) return billMonthFor(date, closeDay, account.dueDate.getUTCDate());
-  return monthStart(date);
+  if (!account.dueDate) return monthStart(date);
+  const dueDay = account.dueDate.getUTCDate();
+  // Sem fechamento informado nem histórico suficiente: a maioria dos bancos fecha ~8 dias antes do vencimento.
+  const closeDay = account.closeDate?.getUTCDate() ?? inferredCloseDay ?? ((dueDay - 9 + 30) % 30) + 1;
+  return billMonthFor(date, closeDay, dueDay);
 }
 
 /**
  * Muitos bancos não informam a data de fechamento (balanceCloseDate). Estimamos pelo histórico:
- * o maior dia do mês de uma compra que caiu na fatura que vence nesse mesmo mês.
+ * em cada fatura fechada, o último dia incluído fica entre a última compra dela e a primeira compra
+ * da fatura seguinte (ou das compras ainda sem fatura). Cada dia do mês nesse intervalo ganha um voto,
+ * com peso maior para as faturas mais recentes; vence o dia mais votado.
+ * Retorna o último dia do mês que ainda entra na fatura (compras depois dele vão para a próxima).
  */
 async function inferCloseDay(accountId: string): Promise<number | null> {
-  const rows = await prisma.transaction.findMany({
-    where: { accountId, type: "DEBIT", installmentNumber: null, bill: { isNot: null } },
-    select: { date: true, bill: { select: { dueDate: true } } },
+  const purchases = { where: { type: "DEBIT", installmentNumber: null }, select: { date: true } } as const;
+  const [bills, open] = await Promise.all([
+    prisma.bill.findMany({
+      where: { accountId },
+      orderBy: { dueDate: "asc" },
+      select: { dueDate: true, transactions: purchases },
+    }),
+    prisma.transaction.findMany({ where: { accountId, billId: null, ...purchases.where }, select: purchases.select }),
+  ]);
+
+  const day = (d: Date) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  const votes = new Array<number>(32).fill(0);
+  bills.forEach((bill, i) => {
+    const due = day(bill.dueDate);
+    const own = bill.transactions.map((t) => day(t.date)).filter((t) => t < due);
+    if (!own.length) return;
+    const last = Math.max(...own);
+    const after = (i + 1 < bills.length ? bills[i + 1].transactions : open)
+      .map((t) => day(t.date))
+      .filter((t) => t > last);
+    if (!after.length) return;
+    const first = Math.min(...after);
+    if (first - last > 20 * DAY) return; // intervalo largo demais (pouco uso do cartão): não informa nada
+    const weight = 1 + i / bills.length;
+    for (let t = last; t < first; t += DAY) votes[new Date(t).getUTCDate()] += weight;
   });
-  const days = rows
-    .filter(
-      (r) =>
-        r.bill &&
-        r.date.getUTCFullYear() === r.bill.dueDate.getUTCFullYear() &&
-        r.date.getUTCMonth() === r.bill.dueDate.getUTCMonth() &&
-        r.date.getUTCDate() < r.bill.dueDate.getUTCDate(),
-    )
-    .map((r) => r.date.getUTCDate());
-  return days.length ? Math.max(...days) : null;
+
+  let best = 0;
+  for (let d = 1; d <= 31; d++) if (votes[d] > votes[best]) best = d;
+  return best || null;
 }
 
 /** Recalcula a competência das compras ainda sem fatura (fatura aberta e parcelas futuras). */
-async function recomputeOpenCompetence(account: AccountForCompetence) {
+export async function recomputeOpenCompetence(account: AccountForCompetence) {
   const closeDay = await inferCloseDay(account.id);
   const open = await prisma.transaction.findMany({
     where: { accountId: account.id, billId: null },

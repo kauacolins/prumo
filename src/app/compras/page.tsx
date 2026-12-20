@@ -1,9 +1,11 @@
 import Link from "next/link";
+import { CircleCheck, Receipt } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { addMonths, formatBRL, monthKey, parseMonth, shortDate } from "@/lib/money";
+import { addMonths, formatBRL, monthKey, parseMonth } from "@/lib/money";
 import { categoryOf, listCategories } from "@/lib/reports";
 import { BulkAssignBar, SelectAll, SelectBox } from "@/components/bulk-assign";
-import { EmptyState, MonthPicker, PageTitle, PersonDot, PersonTag } from "@/components/ui";
+import { TxAmount, TxTile } from "@/components/tx";
+import { EmptyState, Money, MonthPicker, Notice, PageTitle, PersonDot } from "@/components/ui";
 import {
   assignAction,
   setCategoryAction,
@@ -41,11 +43,7 @@ export default async function Compras({
     const active = (filtro === "pendentes") === onlyPending;
     const href = `/compras?month=${monthKey(month)}${filtro ? `&filtro=${filtro}` : ""}`;
     return (
-      <Link
-        href={href}
-        aria-current={active ? "page" : undefined}
-        className={`rounded-full px-3.5 py-1.5 text-sm transition-colors ${active ? "bg-ink text-surface" : "text-ink-2 hover:text-ink"}`}
-      >
+      <Link href={href} scroll={false} aria-current={active ? "page" : undefined} className="tab">
         {label}
       </Link>
     );
@@ -55,24 +53,26 @@ export default async function Compras({
 
   return (
     <div className="space-y-6">
-      <PageTitle aside={<MonthPicker month={month} basePath="/compras" extra={onlyPending ? "&filtro=pendentes" : ""} />}>
+      <PageTitle
+        subtitle={
+          <>
+            {expenses.length} {expenses.length === 1 ? "compra" : "compras"} · <Money cents={totalCents} sensitive centsClassName="" />
+          </>
+        }
+        aside={<MonthPicker month={month} basePath="/compras" extra={onlyPending ? "&filtro=pendentes" : ""} />}
+      >
         Compras
       </PageTitle>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex gap-1 rounded-full border border-line bg-surface p-1">
-          {tab(null, "Todas")}
-          {tab("pendentes", "Sem dono")}
-        </div>
-        <p className="num text-sm text-ink-2">
-          {expenses.length} {expenses.length === 1 ? "compra" : "compras"}, {formatBRL(totalCents)}
-        </p>
-      </div>
+      <nav aria-label="Filtro" className="tabs">
+        {tab(null, "Todas")}
+        {tab("pendentes", "Sem dono")}
+      </nav>
 
       {people.length === 0 && (
-        <EmptyState action={<Link href="/configuracoes" className="btn-primary">Cadastrar pessoas</Link>}>
+        <Notice action={<Link href="/configuracoes?aba=pessoas" className="btn-sm">Cadastrar</Link>}>
           Para dizer de quem é cada compra, cadastre antes as pessoas que usam o cartão.
-        </EmptyState>
+        </Notice>
       )}
 
       <datalist id="categories">
@@ -80,13 +80,13 @@ export default async function Compras({
       </datalist>
 
       {txs.length === 0 ? (
-        <EmptyState>
+        <EmptyState icon={onlyPending ? CircleCheck : Receipt}>
           {onlyPending ? "Tudo classificado neste mês." : "Nenhuma compra nesta fatura."}
         </EmptyState>
       ) : (
-        <div className="panel">
+        <div className="panel overflow-hidden">
         {people.length > 0 && txs.some((t) => t.type === "DEBIT") && (
-          <div className="border-b border-line-soft px-4 py-3">
+          <div className="px-4 pb-1 pt-4">
             <SelectAll />
           </div>
         )}
@@ -94,44 +94,48 @@ export default async function Compras({
           {txs.map((t) => {
             const isCredit = t.type === "CREDIT";
             const card = t.cardNumber?.replace(/\D/g, "").slice(-4);
+            const category = isCredit ? "Pagamento ou estorno" : categoryOf(t);
+            const canPick = !isCredit && people.length > 0;
             return (
               <li
                 key={t.id}
-                className={`space-y-3 px-4 py-4 last:rounded-b-3xl has-[.bulk-box:checked]:bg-accent-soft/60 ${t.ignored ? "opacity-55" : ""}`}
+                className={`space-y-3 px-4 py-3.5 has-[.bulk-box:checked]:bg-accent-soft/70 ${t.ignored ? "opacity-55" : ""}`}
               >
-                <div className="flex items-start justify-between gap-3">
-                  {!isCredit && people.length > 0 && <SelectBox txId={t.id} label={t.description} />}
+                <div className="flex items-center gap-3">
+                  {canPick ? <SelectBox txId={t.id} label={t.description} /> : people.length > 0 && <span aria-hidden className="w-[18px] shrink-0" />}
+                  <TxTile category={category} isCredit={isCredit} />
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline gap-2">
-                      <span className="truncate font-medium">{t.description}</span>
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="truncate text-[15px] font-medium">{t.description}</span>
                       {t.totalInstallments && t.totalInstallments > 1 && (
-                        <span className="num shrink-0 text-xs text-ink-2">
-                          {t.installmentNumber} de {t.totalInstallments}
+                        <span className="num shrink-0 text-xs text-ink-3">
+                          {t.installmentNumber}/{t.totalInstallments}
                         </span>
                       )}
                     </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-2">
-                      <span className="num">{shortDate(t.date)}</span>
-                      {card && <span className="num">cartão {card}</span>}
-                      {t.status === "PENDING" && <span className="text-ink-3">Pendente</span>}
-                      {t.ignored && <span className="text-ink-3">Não conta nos limites</span>}
-                      {t.splits.map((s) => (
-                        <span key={s.id} className="inline-flex items-center gap-1">
-                          <PersonTag name={s.person.name} color={s.person.color} />
-                          {t.splits.length > 1 && <span className="num">{formatBRL(s.amountCents)}</span>}
-                        </span>
-                      ))}
-                      {t.assignment === "RULE" && <span className="text-ink-3">por regra</span>}
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-ink-2">
+                      <span>{category}</span>
+                      {card && <span className="num">· final {card}</span>}
+                      {t.status === "PENDING" && <span className="text-ink-3">· pendente</span>}
+                      {t.ignored && <span className="text-ink-3">· não conta nos limites</span>}
                     </div>
+                    {t.splits.length > 0 && (
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-ink-2">
+                        {t.splits.map((s) => (
+                          <span key={s.id} className="inline-flex items-center gap-1.5">
+                            <PersonDot color={s.person.color} /> {s.person.name}
+                            {t.splits.length > 1 && <span className="num text-ink-3">{formatBRL(s.amountCents)}</span>}
+                          </span>
+                        ))}
+                        {t.assignment === "RULE" && <span className="text-xs text-ink-3">por regra</span>}
+                      </div>
+                    )}
                   </div>
-                  <span className={`num shrink-0 font-medium ${isCredit ? "text-ok" : ""}`}>
-                    {isCredit ? "+" : ""}
-                    {formatBRL(t.amountCents)}
-                  </span>
+                  <TxAmount cents={t.amountCents} isCredit={isCredit} date={t.date} />
                 </div>
 
                 {!isCredit && (
-                  <div className={people.length > 0 ? "pl-[30px]" : ""}>
+                  <div className={people.length > 0 ? "pl-[86px]" : "pl-14"}>
                   <Actions collapsed={t.splits.length > 0 || t.ignored}>
                     <form action={setCategoryAction}>
                       <input type="hidden" name="txId" value={t.id} />
@@ -142,7 +146,7 @@ export default async function Compras({
                         list="categories"
                         defaultValue={t.categoryOverride ?? ""}
                         placeholder={categoryOf(t)}
-                        className="input w-40 py-1 text-xs"
+                        className="input h-9 w-40 bg-paper py-0 text-xs sm:text-xs"
                       />
                     </form>
 
@@ -158,20 +162,20 @@ export default async function Compras({
                                 name="personId"
                                 value={p.id}
                                 aria-pressed={owner}
-                                className={`btn py-1 text-xs ${owner ? "border-ink bg-ink text-surface hover:border-ink" : ""}`}
+                                className={`btn min-h-9 px-3 text-xs ${owner ? "border-brand bg-brand text-white hover:border-brand" : ""}`}
                               >
                                 <PersonDot color={p.color} /> {p.name}
                               </button>
                             );
                           })}
                           <label className="flex items-center gap-1 text-xs text-ink-2" title="Cria uma regra para as próximas compras iguais">
-                            <input type="checkbox" name="remember" className="accent-[var(--color-accent)]" /> Lembrar
+                            <input type="checkbox" name="remember" className="size-4 accent-[var(--color-brand)]" /> Lembrar
                           </label>
                         </form>
                         {people.length > 1 && (
                           <form action={splitEquallyAction}>
                             <input type="hidden" name="txId" value={t.id} />
-                            <button className="btn py-1 text-xs">Dividir</button>
+                            <button className="btn min-h-9 px-3 text-xs">Dividir</button>
                           </form>
                         )}
                       </>
@@ -181,12 +185,12 @@ export default async function Compras({
                       {t.splits.length > 0 && (
                         <form action={unassignAction}>
                           <input type="hidden" name="txId" value={t.id} />
-                          <button className="text-ink-2 link">Desfazer</button>
+                          <button className="min-h-9 text-ink-2 link">Desfazer</button>
                         </form>
                       )}
                       <form action={toggleIgnoreAction}>
                         <input type="hidden" name="txId" value={t.id} />
-                        <button className="text-ink-2 link">{t.ignored ? "Voltar a contar" : "Não contar"}</button>
+                        <button className="min-h-9 text-ink-2 link">{t.ignored ? "Voltar a contar" : "Não contar"}</button>
                       </form>
                     </div>
                   </Actions>
@@ -210,7 +214,7 @@ function Actions({ collapsed, children }: { collapsed: boolean; children: React.
   if (!collapsed) return row;
   return (
     <details className="group">
-      <summary className="cursor-pointer list-none text-xs text-ink-2 link [&::-webkit-details-marker]:hidden">
+      <summary className="cursor-pointer list-none text-xs font-medium text-brand [&::-webkit-details-marker]:hidden">
         <span className="group-open:hidden">Alterar</span>
         <span className="hidden group-open:inline">Fechar</span>
       </summary>

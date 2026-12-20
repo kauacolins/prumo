@@ -3,8 +3,9 @@ import type { NextAuthConfig } from "next-auth";
 /** Rotas abertas sem login. O webhook da Pluggy tem assinatura própria e fica fora do middleware. */
 const PUBLIC_PATHS = ["/login"];
 
-/** Arquivos da marca (ícones, manifest, capa): abertos para navegador e robôs de preview de link. */
-const BRAND_ASSETS = ["/icon.svg", "/apple-icon.png", "/manifest.webmanifest", "/opengraph-image.png", "/twitter-image.png"];
+/** Arquivos da marca (favicon SVG, capa, public/brand): abertos para navegador e robôs de preview de link.
+ *  Manifest, /icons e apple-icon já ficam fora do middleware (ver matcher). */
+const BRAND_ASSETS = ["/icon.svg", "/opengraph-image.png", "/twitter-image.png"];
 const isBrandAsset = (path: string) => BRAND_ASSETS.includes(path) || path.startsWith("/brand/");
 
 /**

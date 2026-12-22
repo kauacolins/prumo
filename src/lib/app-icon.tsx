@@ -1,13 +1,13 @@
 import { ImageResponse } from "next/og";
+import { MARK_PATH, MARK_VIEWBOX } from "@/components/logo";
 
 /**
- * Ícone do app: o "P" branco e encorpado no quadrado verde, como o da tela de login.
- * O "P" é desenhado em vetor (a fonte padrão do gerador de imagens só tem peso normal).
+ * Ícone do app: a logomarca (o "P" creme) no quadrado verde, como o da tela de login.
  * `fullBleed` preenche tudo (iOS e ícone maskable, que o sistema recorta sozinho).
  */
 export function appIcon(size: number, { fullBleed = false }: { fullBleed?: boolean } = {}) {
   // No maskable só os 80% centrais aparecem com certeza: a letra fica menor.
-  const letter = size * (fullBleed ? 0.5 : 0.62);
+  const mark = size * (fullBleed ? 0.46 : 0.56);
   return new ImageResponse(
     (
       <div
@@ -21,12 +21,8 @@ export function appIcon(size: number, { fullBleed = false }: { fullBleed?: boole
           borderRadius: fullBleed ? 0 : size * 0.22,
         }}
       >
-        <svg width={letter} height={letter} viewBox="0 0 100 100">
-          <path
-            fill="white"
-            fillRule="evenodd"
-            d="M26 14h28a22 22 0 0 1 0 44H42v28H26z M42 28v16h11a8 8 0 0 0 0-16z"
-          />
+        <svg width={mark} height={(mark * MARK_VIEWBOX.h) / MARK_VIEWBOX.w} viewBox={`0 0 ${MARK_VIEWBOX.w} ${MARK_VIEWBOX.h}`}>
+          <path fill="#f3f2f0" d={MARK_PATH} />
         </svg>
       </div>
     ),

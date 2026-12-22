@@ -16,6 +16,15 @@ export const metadata: Metadata = {
   // Instalado na tela de início do iPhone, abre como app (sem a barra do Safari).
   appleWebApp: { capable: true, title: "Prumo", statusBarStyle: "default" },
   formatDetection: { telephone: false },
+  // Capa (opengraph-image.png / twitter-image.png em src/app) usada nos previews de link.
+  openGraph: {
+    title: "Prumo",
+    description: "A fatura do cartão compartilhado, em ordem.",
+    siteName: "Prumo",
+    locale: "pt_BR",
+    type: "website",
+  },
+  twitter: { card: "summary_large_image", title: "Prumo", description: "A fatura do cartão compartilhado, em ordem." },
 };
 
 // viewport-fit=cover libera o env(safe-area-inset-bottom) usado pela barra no iPhone.

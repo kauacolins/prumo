@@ -55,6 +55,10 @@ model Account {
   color               String?
   closeDate           DateTime? // fechamento da fatura atual
   dueDate             DateTime? // vencimento da fatura atual
+  /// Dias escolhidos em Ajustes (valem mais que as datas do banco, que alguns cartões não informam).
+  /// closeDay é o último dia que ainda entra na fatura. Os dois juntos ou nenhum.
+  closeDay            Int?
+  dueDay              Int?
   updatedAt           DateTime      @updatedAt
   transactions        Transaction[]
   bills               Bill[]

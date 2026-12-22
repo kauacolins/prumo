@@ -9,6 +9,7 @@ import { CARD_FALLBACK, cardGradient, isLight } from "@/components/credit-card";
 import {
   AppSettings,
   ConfirmRemove,
+  CycleFields,
   GoToTab,
   RuleFields,
   SettingsTabs,
@@ -288,7 +289,7 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
             </Notice>
           )}
 
-          <Section title="Cartões" footer="Nome e cor de cada cartão no Início. Sem cor escolhida, vale a cor do banco.">
+          <Section title="Cartões" footer="Nome, cor e dias da fatura de cada cartão. O que ficar vazio vale como vem do banco.">
             {items.every((it) => !it.accounts.some((a) => a.type === "CREDIT")) ? (
               <Empty>Os cartões aparecem aqui depois da primeira sincronização.</Empty>
             ) : (
@@ -326,6 +327,12 @@ export default async function Configuracoes({ searchParams }: { searchParams: Pr
                                 className="field"
                               />
                             </div>
+                            <CycleFields id={a.id} closeDay={a.closeDay} dueDay={a.dueDay} />
+                            {!a.dueDate && !a.dueDay && (
+                              <Notice>
+                                O banco não informa as datas deste cartão. Sem os dias acima, a fatura soma as compras do dia 1 ao fim do mês.
+                              </Notice>
+                            )}
                             <div className="flex flex-wrap items-center gap-3">
                               <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium">
                                 <input

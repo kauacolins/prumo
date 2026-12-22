@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { addMonths, parseBRLToCents, parseMonth } from "@/lib/money";
 import { applyRulesToUnassigned } from "@/lib/rules";
 import { propagateToInstallments } from "@/lib/installments";
-import { syncAllItems, syncItem } from "@/lib/sync";
+import { recomputeOpenCompetence, syncAllItems, syncItem } from "@/lib/sync";
 
 const str = (fd: FormData, key: string) => String(fd.get(key) ?? "").trim();
 
@@ -228,19 +228,27 @@ export async function setCategoryAction(fd: FormData) {
 
 // ---------- Cartões ----------
 
-/** Apelido e cor do cartão (vazio volta para o nome e a cor do banco). */
+const dayOfMonth = (value: string) => (/^([1-9]|[12]\d|3[01])$/.test(value) ? Number(value) : null);
+
+/** Apelido, cor e dias da fatura do cartão (vazio volta para o que vem do banco). */
 export async function updateCardAction(fd: FormData) {
   await requireUser();
   const color = str(fd, "color");
   // Sem mudar a cor (o seletor sempre envia um valor), segue valendo a cor do banco.
   const useBankColor = fd.get("bankColor") === "on" || color.toLowerCase() === str(fd, "defaultColor").toLowerCase();
-  await prisma.account.update({
+  // Os dois dias juntos ou nenhum: com um só não dá para montar o ciclo.
+  const close = dayOfMonth(str(fd, "closeDay"));
+  const due = dayOfMonth(str(fd, "dueDay"));
+  const cycle = close && due ? { closeDay: close, dueDay: due } : { closeDay: null, dueDay: null };
+  const account = await prisma.account.update({
     where: { id: str(fd, "accountId") },
     data: {
       displayName: str(fd, "displayName") || null,
       color: useBankColor || !/^#[0-9a-f]{6}$/i.test(color) ? null : color,
+      ...cycle,
     },
   });
+  if (account.type === "CREDIT") await recomputeOpenCompetence(account);
   done();
 }
 

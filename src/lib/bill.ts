@@ -27,6 +27,19 @@ export function rollForward(date: Date, today: Date): Date {
   return d;
 }
 
+/**
+ * Cartão com as datas do ciclo: os dias escolhidos em Ajustes valem mais que as datas do banco.
+ * A base é janeiro (31 dias, para não perder o dia) do ano atual; o mês certo vem de rollForward/billDates.
+ */
+export function withCycle<T extends { dueDate: Date | null; closeDate: Date | null; dueDay: number | null; closeDay: number | null }>(
+  acc: T,
+  today = startOfToday(),
+): T {
+  if (!acc.dueDay || !acc.closeDay) return acc;
+  const base = (day: number) => new Date(Date.UTC(today.getUTCFullYear(), 0, day));
+  return { ...acc, dueDate: base(acc.dueDay), closeDate: base(acc.closeDay) };
+}
+
 /** Competência da fatura aberta: o mês do próximo vencimento (ou o mês atual, sem vencimento conhecido). */
 export function openCompetence(acc: { dueDate: Date | null }, today = startOfToday()) {
   return acc.dueDate ? monthStart(rollForward(acc.dueDate, today)) : monthStart(today);
@@ -39,6 +52,10 @@ export function openCompetence(acc: { dueDate: Date | null }, today = startOfTod
 export function billDates(acc: { dueDate: Date | null; closeDate: Date | null }, competence: Date, billDue?: Date | null) {
   const due = billDue ?? (acc.dueDate ? sameDayIn(competence, acc.dueDate.getUTCDate()) : null);
   if (!due || !acc.closeDate) return { due, close: null };
+  // Fatura do banco com vencimento de um ciclo antigo (os dias mudaram): não sabemos quando fechou.
+  // A folga cobre vencimento adiado por fim de semana ou feriado.
+  if (billDue && acc.dueDate && Math.abs(billDue.getTime() - sameDayIn(monthStart(billDue), acc.dueDate.getUTCDate()).getTime()) > 4 * DAY)
+    return { due, close: null };
   const closeDay = acc.closeDate.getUTCDate();
   let close = sameDayIn(monthStart(due), closeDay);
   if (close.getTime() >= due.getTime()) close = sameDayIn(addMonths(monthStart(due), -1), closeDay);
@@ -127,7 +144,7 @@ export type BillStatus = "open" | "closed" | "paid" | "future";
 
 /**
  * Status de uma fatura: paga (marcada no app) > fechada (a Pluggy trouxe a fatura, o mês já passou ou
- * a data de fechamento já chegou) > futura (depois da próxima fatura) > aberta.
+ * a data de fechamento, que ainda entra na fatura, já passou) > futura (depois da próxima fatura) > aberta.
  */
 export function billStatus({
   paid,
@@ -148,7 +165,7 @@ export function billStatus({
   if (hasBill) return "closed";
   if (competence.getTime() > open.getTime()) return "future";
   if (competence.getTime() < open.getTime()) return "closed";
-  if (closeDate && closeDate.getTime() <= today.getTime()) return "closed";
+  if (closeDate && closeDate.getTime() < today.getTime()) return "closed";
   return "open";
 }
 

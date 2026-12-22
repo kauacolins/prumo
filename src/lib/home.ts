@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
-import { DAY, getBillAmounts, openCompetence, rollForward, startOfToday } from "@/lib/bill";
+import { DAY, getBillAmounts, openCompetence, rollForward, startOfToday, withCycle } from "@/lib/bill";
 
 export const daysUntil = (d: Date) => Math.round((d.getTime() - startOfToday().getTime()) / DAY);
 
@@ -22,7 +22,7 @@ export async function getHomeCards() {
   ]);
 
   const cards = await Promise.all(
-    accounts.map(async (acc) => {
+    accounts.map((a) => withCycle(a, today)).map(async (acc) => {
       const nextDue = acc.dueDate ? rollForward(acc.dueDate, today) : null;
       const nextClose = acc.closeDate ? rollForward(acc.closeDate, today) : null;
       // A fatura aberta é a que vence no próximo vencimento (competência = mês do vencimento).

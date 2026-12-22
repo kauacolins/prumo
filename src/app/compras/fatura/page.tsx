@@ -14,6 +14,7 @@ import {
   openCompetence,
   rollForward,
   startOfToday,
+  withCycle,
   type BillStatus,
 } from "@/lib/bill";
 import { BulkAssignBar, SelectAll, SelectBox } from "@/components/bulk-assign";
@@ -70,7 +71,7 @@ export default async function Fatura({
 
   // Cartões na ordem da próxima fatura a vencer (empate: nome). Sem ?cartao, abre o primeiro.
   const nextDue = (a: { dueDate: Date | null }) => (a.dueDate ? rollForward(a.dueDate, today).getTime() : Infinity);
-  const accounts = [...cardList].sort(
+  const accounts = cardList.map((a) => withCycle(a, today)).sort(
     (a, b) => nextDue(a) - nextDue(b) || (a.displayName || a.name).localeCompare(b.displayName || b.name, "pt-BR"),
   );
   const selected = accounts.find((a) => a.id === sp.cartao) ?? accounts[0] ?? null;

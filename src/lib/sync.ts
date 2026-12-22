@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import * as pluggy from "@/lib/pluggy";
-import { billMonthFor, monthStart, toCents } from "@/lib/money";
+import { addMonths, billMonthFor, monthStart, toCents } from "@/lib/money";
 import { applyRulesToUnassigned } from "@/lib/rules";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -119,7 +119,7 @@ async function syncAccount(itemId: string, acc: pluggy.PluggyAccount, since: Dat
   return remote.length;
 }
 
-type AccountForCompetence = { id: string; type: string; closeDate: Date | null; dueDate: Date | null };
+type AccountForCompetence = { id: string; type: string; closeDate: Date | null; dueDate: Date | null; closeDay: number | null; dueDay: number | null };
 
 export async function upsertTransactions(account: AccountForCompetence, txs: pluggy.PluggyTransaction[]) {
   const billIds = [...new Set(txs.map((t) => t.creditCardMetadata?.billId).filter(Boolean))] as string[];
@@ -127,7 +127,8 @@ export async function upsertTransactions(account: AccountForCompetence, txs: plu
     (await prisma.bill.findMany({ where: { id: { in: billIds } } })).map((b) => [b.id, b]),
   );
 
-  const closeDay = account.type === "CREDIT" ? await inferCloseDay(account.id) : null;
+  const [closeDay, lastBill] =
+    account.type === "CREDIT" ? await Promise.all([inferCloseDay(account.id), getLastBill(account.id)]) : [null, null];
 
   const rows = txs.map((t) => {
     const meta = t.creditCardMetadata ?? {};
@@ -147,7 +148,7 @@ export async function upsertTransactions(account: AccountForCompetence, txs: plu
       installmentNumber: meta.installmentNumber ?? null,
       totalInstallments: meta.totalInstallments ?? null,
       billId: bill ? bill.id : null,
-      competence: competenceFor(account, date, bill?.dueDate, closeDay),
+      competence: competenceFor(account, date, bill?.dueDate, closeDay, lastBill),
     };
   });
 
@@ -197,14 +198,35 @@ function hasChanged(old: Comparable, row: Comparable) {
   return COMPARED_FIELDS.some((f) => old[f] !== row[f]);
 }
 
-function competenceFor(
+type LastBill = { dueDate: Date; lastPurchase: Date };
+
+/** Última fatura que o banco fechou e a data da última compra dela. */
+export async function getLastBill(accountId: string): Promise<LastBill | null> {
+  const bill = await prisma.bill.findFirst({
+    where: { accountId, transactions: { some: {} } },
+    orderBy: { dueDate: "desc" },
+    select: { dueDate: true, transactions: { orderBy: { date: "desc" }, take: 1, select: { date: true } } },
+  });
+  return bill && { dueDate: bill.dueDate, lastPurchase: bill.transactions[0].date };
+}
+
+export function competenceFor(
   account: AccountForCompetence,
   date: Date,
   billDueDate?: Date,
   inferredCloseDay?: number | null,
+  lastBill?: LastBill | null,
 ) {
   if (account.type !== "CREDIT") return monthStart(date);
   if (billDueDate) return monthStart(billDueDate);
+  // Dias escolhidos em Ajustes: valem mais que as datas do banco.
+  if (account.closeDay && account.dueDay) {
+    const month = billMonthFor(date, account.closeDay, account.dueDay);
+    // Quando os dias do cartão mudam, a última fatura fechou no ciclo antigo: compra posterior a ela
+    // não cabe mais nessa fatura e vai para a seguinte.
+    const billed = lastBill && monthStart(lastBill.dueDate);
+    return billed && month <= billed && date > lastBill.lastPurchase ? addMonths(billed, 1) : month;
+  }
   if (!account.dueDate) return monthStart(date);
   const dueDay = account.dueDate.getUTCDate();
   // Sem fechamento informado nem histórico suficiente: a maioria dos bancos fecha ~8 dias antes do vencimento.
@@ -254,17 +276,22 @@ async function inferCloseDay(accountId: string): Promise<number | null> {
 
 /** Recalcula a competência das compras ainda sem fatura (fatura aberta e parcelas futuras). */
 export async function recomputeOpenCompetence(account: AccountForCompetence) {
-  const closeDay = await inferCloseDay(account.id);
+  const [closeDay, lastBill] = await Promise.all([inferCloseDay(account.id), getLastBill(account.id)]);
   const open = await prisma.transaction.findMany({
     where: { accountId: account.id, billId: null },
     select: { id: true, date: true, competence: true },
   });
+  // Um update por mês de destino (em vez de um por compra: o banco pode estar longe).
+  const moved = new Map<number, string[]>();
   for (const t of open) {
-    const competence = competenceFor(account, t.date, undefined, closeDay);
-    if (competence.getTime() !== t.competence.getTime()) {
-      await prisma.transaction.update({ where: { id: t.id }, data: { competence } });
-    }
+    const competence = competenceFor(account, t.date, undefined, closeDay, lastBill).getTime();
+    if (competence !== t.competence.getTime()) moved.set(competence, [...(moved.get(competence) ?? []), t.id]);
   }
+  await prisma.$transaction(
+    [...moved].map(([competence, ids]) =>
+      prisma.transaction.updateMany({ where: { id: { in: ids } }, data: { competence: new Date(competence) } }),
+    ),
+  );
 }
 
 async function rescaleSplits(

@@ -164,6 +164,29 @@ export function Spinner() {
 }
 
 /** Botão de envio que mostra "salvando" enquanto a ação roda (evita toque duplo). */
+/** Dias de fechamento e vencimento: preencher um torna o outro obrigatório. */
+export function CycleFields({ id, closeDay, dueDay }: { id: string; closeDay: number | null; dueDay: number | null }) {
+  const [close, setClose] = useState(closeDay?.toString() ?? "");
+  const [due, setDue] = useState(dueDay?.toString() ?? "");
+  const required = !!close || !!due;
+  const common = { type: "number", inputMode: "numeric", min: 1, max: 31, required, placeholder: "Do banco", className: "field" } as const;
+  return (
+    <div>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label htmlFor={`card-close-${id}`} className="label">Dia de fechamento</label>
+          <input id={`card-close-${id}`} name="closeDay" value={close} onChange={(e) => setClose(e.target.value)} {...common} />
+        </div>
+        <div>
+          <label htmlFor={`card-due-${id}`} className="label">Dia de vencimento</label>
+          <input id={`card-due-${id}`} name="dueDay" value={due} onChange={(e) => setDue(e.target.value)} {...common} />
+        </div>
+      </div>
+      <p className="mt-1.5 text-xs text-ink-2">Compras até o dia de fechamento entram na fatura; as seguintes vão para a próxima.</p>
+    </div>
+  );
+}
+
 export function SubmitButton({
   children,
   pending: pendingLabel = "Salvando…",

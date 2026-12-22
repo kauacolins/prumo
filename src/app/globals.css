@@ -38,9 +38,21 @@ html {
   background: var(--color-paper);
   color: var(--color-ink);
   -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* Só rolagem: sem zoom por pinça ou toque duplo. */
+  touch-action: pan-x pan-y;
+  /* A página rola só na vertical; quem rola para o lado usa .scroll-x. */
+  overflow-x: hidden;
+}
+
+/* Folha aberta: a página de trás fica parada. */
+html:has(dialog[open]) {
+  overflow: hidden;
 }
 
 body {
+  overflow-x: clip;
   font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   font-feature-settings: "tnum" 0;
 }
@@ -114,12 +126,20 @@ body {
     transform: translateX(1.25rem);
   }
 
+  /* Rolagem só na horizontal: não mexe na vertical nem arrasta a página ao chegar na ponta. */
+  .scroll-x {
+    @apply overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none];
+  }
+  .scroll-x::-webkit-scrollbar {
+    display: none;
+  }
+
   /* Abas: texto com sublinhado verde na ativa, sobre uma linha fina. */
   .tabs {
-    @apply flex gap-6 overflow-x-auto border-b border-line [scrollbar-width:none];
+    @apply flex gap-6 overflow-x-auto overflow-y-hidden overscroll-x-contain shadow-[inset_0_-1px_0_var(--color-line)] [scrollbar-width:none];
   }
   .tab {
-    @apply -mb-px inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent text-sm font-medium text-ink-2 transition-colors hover:text-ink;
+    @apply inline-flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent text-sm font-medium text-ink-2 transition-colors hover:text-ink;
   }
   .tab[aria-current="page"],
   .tab[aria-current="true"],

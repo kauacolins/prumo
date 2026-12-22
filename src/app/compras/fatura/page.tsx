@@ -21,21 +21,13 @@ import { BulkAssignBar, SelectAll, SelectBox } from "@/components/bulk-assign";
 import { BillActions, BillChartSection, ShareBillButton, TxSheetRow, type Bar, type CsvRow } from "@/components/bill-client";
 import { SubmitButton } from "@/components/settings";
 import { TxAmount, TxTile } from "@/components/tx";
+import { TxDetail } from "@/components/tx-detail";
 import { EmptyState, Money, MonthPicker, Notice, PersonDot, SectionTitle } from "@/components/ui";
-import {
-  assignAction,
-  markBillPaidAction,
-  setCategoryAction,
-  splitEquallyAction,
-  toggleIgnoreAction,
-  unassignAction,
-  unmarkBillPaidAction,
-} from "../../actions";
+import { markBillPaidAction, unmarkBillPaidAction } from "../../actions";
 
 export const dynamic = "force-dynamic";
 
 const longDate = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", timeZone: "UTC" });
-const fullDate = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 const csvDate = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" });
 const shortMonth = new Intl.DateTimeFormat("pt-BR", { month: "short", timeZone: "UTC" });
 
@@ -126,7 +118,7 @@ export default async function Fatura({
   const [cards, marks, series, txs] = await Promise.all([
     Promise.all(accounts.map((acc) => getBillAmounts(acc.id, month, me?.id ?? null).then((amounts) => ({ acc, amounts })))),
     prisma.billPaymentMark.findMany({ where: { accountId: { in: accounts.map((a) => a.id) }, competence: month } }),
-    getBillSeries([selected.id], today),
+    getBillSeries([selected.id], me?.id ?? null, today),
     prisma.transaction.findMany({
       where: { competence: range, accountId: selected.id },
       include: {
@@ -163,15 +155,18 @@ export default async function Fatura({
   const refunds = counted.filter((t) => t.type === "CREDIT" && !isBillPayment(t));
 
   // Gráfico: garante o mês selecionado mesmo sem compras.
-  const points = series.some((p) => p.month === mk) ? series : [...series, { month: mk, cents: totalCents }].sort((a, b) => a.month.localeCompare(b.month));
+  const points = series.some((p) => p.month === mk) ? series : [...series, { month: mk, cents: totalCents, myCents }].sort((a, b) => a.month.localeCompare(b.month));
+  // As barras mostram a parte de quem usa o app (sem "eu" cadastrado, o total).
   const bars: Bar[] = points.map((p) => {
     const d = parseMonth(p.month);
+    const total = p.month === mk ? totalCents : p.cents;
+    const mine = p.month === mk ? myCents : p.myCents;
     return {
       month: p.month,
-      cents: p.month === mk ? totalCents : p.cents,
+      cents: me ? mine : total,
       href: href({ month: p.month }),
       short: barLabel(d),
-      label: `Fatura de ${monthLabel(d)}: ${formatBRL(p.month === mk ? totalCents : p.cents)}`,
+      label: `Fatura de ${monthLabel(d)}: ${me ? `sua parte ${formatBRL(mine)}, total ` : ""}${formatBRL(total)}`,
       selected: p.month === mk,
     };
   });
@@ -281,18 +276,23 @@ export default async function Fatura({
           <St.icon className="size-4" strokeWidth={1.75} aria-hidden />
           {St.label}
         </p>
-        <p id="bill-total" className="text-[40px] font-semibold leading-none tracking-tight">
-          <span className="sr-only">Total da fatura de {monthLabel(month)}: </span>
-          <Money cents={totalCents} sensitive />
-        </p>
+        <div id="bill-total">
+          <p className="text-[13px] text-ink-2">
+            {me ? "Sua parte" : "Total"}
+            <span className="sr-only"> na fatura de {monthLabel(month)}</span>
+          </p>
+          <p className="mt-1 text-[40px] font-semibold leading-none tracking-tight">
+            <Money cents={me ? myCents : totalCents} sensitive />
+          </p>
+          {me && (
+            <p className="mt-2 text-[15px] text-ink-2">
+              Total da fatura <Money cents={totalCents} sensitive centsClassName="" />
+            </p>
+          )}
+        </div>
         <div className="space-y-1 text-[13px] text-ink-2">
           {current.dates.due && <p>Vencimento · {longDate.format(current.dates.due)}</p>}
           {current.dates.close && <p>Fechamento · {longDate.format(current.dates.close)}</p>}
-          {me && (
-            <p>
-              Sua parte · <Money cents={myCents} sensitive centsClassName="" />
-            </p>
-          )}
         </div>
       </section>
 
@@ -325,8 +325,15 @@ export default async function Fatura({
                       {c.dates.due && <span className="text-ink-2"> · vence {shortDate(c.dates.due)}</span>}
                     </div>
                   </div>
-                  <span className="shrink-0 text-[15px] font-medium">
-                    <Money cents={c.amounts.totalCents} sensitive centsClassName="" />
+                  <span className="shrink-0 text-right">
+                    <span className="block text-[15px] font-semibold">
+                      <Money cents={me ? c.amounts.myCents : c.amounts.totalCents} sensitive centsClassName="" />
+                    </span>
+                    {me && (
+                      <span className="mt-0.5 block text-xs text-ink-2">
+                        total <Money cents={c.amounts.totalCents} sensitive centsClassName="" />
+                      </span>
+                    )}
                   </span>
                 </Link>
               </li>
@@ -506,139 +513,5 @@ function DetailRow({ label, className, children }: { label: string; className: s
       <span className="text-ink-2">{label}</span>
       <span className={`num font-medium ${className}`}>{children}</span>
     </li>
-  );
-}
-
-type DetailTx = {
-  id: string;
-  type: string;
-  date: Date;
-  amountCents: number;
-  ignored: boolean;
-  categoryOverride: string | null;
-  splits: { id: string; personId: string; amountCents: number; person: { name: string; color: string } }[];
-};
-
-/** Detalhe da compra na folha: atribuir, dividir, desfazer, não contar e categoria (mesmas ações de Compras). */
-function TxDetail({
-  tx,
-  name,
-  category,
-  installment,
-  card,
-  people,
-}: {
-  tx: DetailTx;
-  name: string;
-  category: string;
-  installment: string | null;
-  card: string;
-  people: { id: string; name: string; color: string }[];
-}) {
-  const isCredit = tx.type === "CREDIT";
-  return (
-    <>
-      <div className="flex items-start gap-3 pr-10">
-        <TxTile category={category} isCredit={isCredit} />
-        <div className="min-w-0">
-          <h2 className="text-[17px] font-semibold leading-snug tracking-tight">{name}</h2>
-          <p className="mt-0.5 text-[13px] text-ink-2">
-            {fullDate.format(tx.date)} · {card}
-            {installment && ` · parcela ${installment}`}
-          </p>
-        </div>
-      </div>
-
-      <p className={`text-[28px] font-semibold leading-none tracking-tight ${isCredit ? "text-ok" : ""}`}>
-        <Money cents={tx.amountCents} sign={isCredit ? "+" : "-"} sensitive />
-      </p>
-
-      {tx.splits.length > 0 && (
-        <ul className="space-y-1 text-[13px] text-ink-2">
-          {tx.splits.map((s) => (
-            <li key={s.id} className="flex items-center justify-between gap-3">
-              <span className="inline-flex items-center gap-1.5">
-                <PersonDot color={s.person.color} /> {s.person.name}
-              </span>
-              <span className="num">{formatBRL(s.amountCents)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {isCredit ? (
-        <p className="text-[13px] text-ink-2">Pagamentos e estornos não precisam de dono.</p>
-      ) : (
-        <>
-          <form action={setCategoryAction} className="space-y-1.5">
-            <input type="hidden" name="txId" value={tx.id} />
-            <label className="label" htmlFor={`sheet-cat-${tx.id}`}>Categoria</label>
-            <div className="flex gap-2">
-              <input
-                id={`sheet-cat-${tx.id}`}
-                name="category"
-                list="categories"
-                defaultValue={tx.categoryOverride ?? ""}
-                placeholder={category}
-                autoComplete="off"
-                enterKeyHint="done"
-                className="field"
-              />
-              <button className="btn min-h-12 shrink-0">Salvar</button>
-            </div>
-          </form>
-
-          {people.length > 0 ? (
-            <form action={assignAction} className="space-y-2">
-              <input type="hidden" name="txId" value={tx.id} />
-              <p className="label mb-0">De quem é</p>
-              <div className="flex flex-wrap gap-2">
-                {people.map((p) => {
-                  const owner = tx.splits.length === 1 && tx.splits[0].personId === p.id;
-                  return (
-                    <button
-                      key={p.id}
-                      name="personId"
-                      value={p.id}
-                      aria-pressed={owner}
-                      className={`btn min-h-11 ${owner ? "border-brand bg-brand text-white hover:border-brand" : ""}`}
-                    >
-                      <PersonDot color={p.color} /> {p.name}
-                    </button>
-                  );
-                })}
-              </div>
-              <label className="flex min-h-10 items-center gap-2 text-[13px] text-ink-2">
-                <input type="checkbox" name="remember" className="size-4 accent-[var(--color-brand)]" />
-                Lembrar para as próximas compras iguais
-              </label>
-            </form>
-          ) : (
-            <Notice action={<Link href="/configuracoes?aba=pessoas" className="btn-sm">Cadastrar</Link>}>
-              Cadastre as pessoas que usam o cartão para dizer de quem é esta compra.
-            </Notice>
-          )}
-
-          <div className="grid grid-cols-2 gap-2">
-            {people.length > 1 && (
-              <form action={splitEquallyAction}>
-                <input type="hidden" name="txId" value={tx.id} />
-                <button className="btn min-h-11 w-full">Dividir igualmente</button>
-              </form>
-            )}
-            {tx.splits.length > 0 && (
-              <form action={unassignAction}>
-                <input type="hidden" name="txId" value={tx.id} />
-                <button className="btn min-h-11 w-full">Desfazer</button>
-              </form>
-            )}
-            <form action={toggleIgnoreAction}>
-              <input type="hidden" name="txId" value={tx.id} />
-              <button className="btn min-h-11 w-full">{tx.ignored ? "Voltar a contar" : "Não contar"}</button>
-            </form>
-          </div>
-        </>
-      )}
-    </>
   );
 }

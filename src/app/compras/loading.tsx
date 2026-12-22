@@ -3,11 +3,11 @@ import { ListSkeleton } from "@/components/skeletons";
 
 export default function Loading() {
   return (
-    <div className="space-y-6" role="status" aria-label="Carregando">
+    <div className="space-y-5" role="status" aria-label="Carregando">
       <div className="flex items-center justify-between gap-3">
         <div className="space-y-2">
           <Skeleton className="h-6 w-28" />
-          <Skeleton className="h-3.5 w-36" />
+          <Skeleton className="h-3.5 w-24" />
         </div>
         <Skeleton className="h-11 w-48 rounded-xl" />
       </div>

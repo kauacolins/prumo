@@ -122,15 +122,15 @@ export function CreditCard({
 
       <div className="relative">
         <div className={`flex items-center gap-1 text-xs ${soft}`}>
-          <span className="pointer-events-none">Fatura atual{event && ` · ${event}`}</span>
+          <span className="pointer-events-none">{showMine ? "Sua parte" : "Fatura atual"}{event && ` · ${event}`}</span>
           <HideValuesToggle tone={light ? "dark" : "light"} className="relative z-10 -my-2 size-8" />
         </div>
         <div className="pointer-events-none mt-0.5 text-[30px] font-semibold leading-tight tracking-tight">
-          <Money cents={card.billTotalCents} sensitive />
+          <Money cents={showMine ? card.myCents : card.billTotalCents} sensitive />
         </div>
         {showMine && (
           <div className={`pointer-events-none text-xs ${soft}`}>
-            Sua parte <Money cents={card.myCents} sensitive centsClassName="" />
+            Total da fatura <Money cents={card.billTotalCents} sensitive centsClassName="" />
           </div>
         )}
       </div>

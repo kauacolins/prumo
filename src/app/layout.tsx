@@ -19,7 +19,15 @@ export const metadata: Metadata = {
 };
 
 // viewport-fit=cover libera o env(safe-area-inset-bottom) usado pela barra no iPhone.
-export const viewport: Viewport = { viewportFit: "cover", themeColor: "#f3f2f0" };
+// Sem zoom, como um app nativo (o gesto de pinça também é bloqueado em globals.css, para o iOS).
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
+  viewportFit: "cover",
+  themeColor: "#f3f2f0",
+};
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const session = await auth();

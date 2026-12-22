@@ -106,7 +106,7 @@ export function BillChartSection({ toolbar, between, bars }: { toolbar: React.Re
         <div
           id="bill-chart"
           ref={scrollRef}
-          className="panel no-scrollbar relative snap-x overflow-x-auto px-5 pb-3 pt-9"
+          className="panel scroll-x relative snap-x px-5 pb-3 pt-9"
           role="group"
           aria-label="Faturas por mês"
         >
@@ -152,13 +152,22 @@ export function BillChartSection({ toolbar, between, bars }: { toolbar: React.Re
  */
 export function TxSheetRow({ title, summary, detail }: { title: string; summary: React.ReactNode; detail: React.ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
+  // O conteúdo só entra na página com a folha aberta: listas longas ficam leves no celular.
+  const [open, setOpen] = useState(false);
   const close = () => ref.current?.close();
+  const press = (e: React.MouseEvent<HTMLButtonElement>) => {
+    // No modo "Selecionar", tocar na linha marca a compra.
+    const box = e.currentTarget.closest("[data-selecting]") && e.currentTarget.closest("li")?.querySelector<HTMLInputElement>(".bulk-box");
+    if (box) return box.click();
+    setOpen(true);
+    ref.current?.showModal();
+  };
 
   return (
     <>
       <button
         type="button"
-        onClick={() => ref.current?.showModal()}
+        onClick={press}
         aria-haspopup="dialog"
         aria-label={`Detalhes de ${title}`}
         className="flex min-w-0 flex-1 items-center gap-3 py-3 text-left"
@@ -171,8 +180,9 @@ export function TxSheetRow({ title, summary, detail }: { title: string; summary:
         onClick={(e) => {
           if (e.target === ref.current) close();
         }}
+        onClose={() => setOpen(false)}
         onSubmit={() => requestAnimationFrame(close)}
-        className="fixed inset-x-0 bottom-0 top-auto m-0 mx-auto max-h-[88svh] w-full max-w-md overflow-y-auto rounded-t-xl bg-surface p-0 text-ink shadow-[0_-12px_40px_-12px_rgb(18_20_18/0.35)] backdrop:bg-ink/40"
+        className="fixed inset-x-0 bottom-0 top-auto m-0 mx-auto max-h-[88svh] w-full max-w-md overflow-y-auto overflow-x-hidden overscroll-contain rounded-t-xl bg-surface p-0 text-ink shadow-[0_-12px_40px_-12px_rgb(18_20_18/0.35)] backdrop:bg-ink/40"
       >
         <div className="relative space-y-5 p-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]">
           <button
@@ -183,7 +193,7 @@ export function TxSheetRow({ title, summary, detail }: { title: string; summary:
           >
             <X className="size-5" strokeWidth={1.75} aria-hidden />
           </button>
-          {detail}
+          {open && detail}
         </div>
       </dialog>
     </>

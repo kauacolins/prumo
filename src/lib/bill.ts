@@ -81,6 +81,28 @@ export const isFee = (t: { description: string; pluggyCategory: string | null; c
 
 const sum = (xs: { amountCents: number }[]) => xs.reduce((s, x) => s + x.amountCents, 0);
 
+type RefundTx = { id: string; date: Date; amountCents: number };
+
+/**
+ * Compra que cada estorno desfaz: mesmo valor, feita até 120 dias antes. Cada compra é usada uma vez;
+ * `debits` vem da mais nova para a mais antiga e `credits`, da mais antiga para a mais nova.
+ */
+function matchRefunds<T extends RefundTx>(credits: { date: Date; amountCents: number }[], debits: T[]): T[] {
+  if (!credits.length) return [];
+  const oldest = credits[0].date.getTime() - 120 * DAY;
+  const used = new Set<string>();
+  const matches: T[] = [];
+  for (const c of credits) {
+    const match = debits.find(
+      (d) => !used.has(d.id) && d.amountCents === c.amountCents && d.date.getTime() >= oldest && d.date.getTime() <= c.date.getTime() + DAY,
+    );
+    if (!match) continue;
+    used.add(match.id);
+    matches.push(match);
+  }
+  return matches;
+}
+
 /**
  * Valor da fatura de uma competência, do jeito que o banco calcula: compras menos estornos e créditos
  * (o pagamento da fatura anterior não conta). Se a fatura já fechou, vale o total informado pelo banco.
@@ -119,15 +141,7 @@ export async function getBillAmounts(accountId: string, competence: Date, meId: 
       select: { id: true, date: true, amountCents: true, splits },
       orderBy: { date: "desc" },
     });
-    const used = new Set<string>();
-    for (const c of credits) {
-      const match = candidates.find(
-        (d) => !used.has(d.id) && d.amountCents === c.amountCents && d.date.getTime() <= c.date.getTime() + DAY,
-      );
-      if (!match) continue;
-      used.add(match.id);
-      add(match.splits, -1);
-    }
+    for (const match of matchRefunds(credits, candidates)) add(match.splits, -1);
   }
   for (const [id, cents] of perPerson) perPerson.set(id, Math.max(0, cents));
 
@@ -190,32 +204,50 @@ export async function defaultBillMonth(acc: { id: string; dueDate: Date | null }
 
 /**
  * Total de cada competência dos cartões (para o gráfico): meses com compras, dos últimos 12 até as
- * parcelas futuras. Mesma conta de getBillAmounts, mas numa consulta só.
+ * parcelas futuras. Mesma conta de getBillAmounts, mas numa consulta só. `myCents` é a parte de `meId`.
  */
-export async function getBillSeries(accountIds: string[], today = startOfToday()) {
+export async function getBillSeries(accountIds: string[], meId: string | null, today = startOfToday()) {
   if (!accountIds.length) return [];
   const since = addMonths(monthStart(today), -12);
   const [txs, bills] = await Promise.all([
     prisma.transaction.findMany({
-      where: { accountId: { in: accountIds }, ignored: false, competence: { gte: since } },
-      select: { accountId: true, competence: true, type: true, amountCents: true, description: true, pluggyCategory: true },
+      // 6 meses a mais: compras antigas que um estorno do período pode desfazer.
+      where: { accountId: { in: accountIds }, competence: { gte: addMonths(since, -6) } },
+      select: {
+        id: true, date: true, accountId: true, competence: true, type: true, amountCents: true, ignored: true,
+        description: true, pluggyCategory: true,
+        splits: { where: { personId: meId ?? "" }, select: { amountCents: true } },
+      },
+      orderBy: { date: "desc" },
     }),
     prisma.bill.findMany({ where: { accountId: { in: accountIds }, dueDate: { gte: since } }, select: { accountId: true, dueDate: true, totalAmountCents: true } }),
   ]);
 
   // Por cartão e mês: débitos - créditos (sem pagamento), ou o total da fatura fechada.
   const net = new Map<string, number>();
+  const mine = new Map<string, number>();
+  const credits = new Map<string, typeof txs>();
+  const myShare = (t: (typeof txs)[number]) => t.splits.reduce((s, x) => s + x.amountCents, 0);
   for (const t of txs) {
-    if (t.type === "CREDIT" && isBillPayment(t)) continue;
+    if (t.ignored || t.competence < since || (t.type === "CREDIT" && isBillPayment(t))) continue;
     const key = `${t.accountId}|${monthKey(t.competence)}`;
     net.set(key, (net.get(key) ?? 0) + (t.type === "DEBIT" ? t.amountCents : -t.amountCents));
+    if (t.type === "DEBIT") mine.set(key, (mine.get(key) ?? 0) + myShare(t));
+    else credits.set(key, [t, ...(credits.get(key) ?? [])]);
+  }
+  for (const [key, list] of credits) {
+    const debits = txs.filter((t) => t.type === "DEBIT" && t.accountId === list[0].accountId);
+    for (const match of matchRefunds(list, debits)) mine.set(key, (mine.get(key) ?? 0) - myShare(match));
   }
   for (const b of bills) net.set(`${b.accountId}|${monthKey(monthStart(b.dueDate))}`, b.totalAmountCents);
 
-  const byMonth = new Map<string, number>();
+  const byMonth = new Map<string, { month: string; cents: number; myCents: number }>();
   for (const [key, cents] of net) {
     const month = key.split("|")[1];
-    byMonth.set(month, (byMonth.get(month) ?? 0) + Math.max(0, cents));
+    const point = byMonth.get(month) ?? { month, cents: 0, myCents: 0 };
+    point.cents += Math.max(0, cents);
+    point.myCents += Math.max(0, mine.get(key) ?? 0);
+    byMonth.set(month, point);
   }
-  return [...byMonth.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([month, cents]) => ({ month, cents }));
+  return [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month));
 }

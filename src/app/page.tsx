@@ -84,7 +84,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ c
           {/* Carrossel de cartões: o próximo aparece cortado na borda */}
           <section
             aria-label="Cartões"
-            className="no-scrollbar -mx-5 -my-1 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-5 px-5 py-1"
+            className="scroll-x -mx-5 flex snap-x snap-mandatory gap-3 scroll-px-5 px-5 py-1"
           >
             {cards.map((c) => (
               <CreditCard

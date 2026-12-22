@@ -78,6 +78,33 @@ export function SelectAll() {
   );
 }
 
+/**
+ * Abas com o botão "Selecionar" e a lista. As caixinhas (dentro de `group-data-[selecting]/select`)
+ * só aparecem no modo seleção.
+ */
+export function SelectableList({ tabs, canSelect, children }: { tabs: React.ReactNode; canSelect: boolean; children: React.ReactNode }) {
+  const [selecting, setSelecting] = useState(false);
+  const on = selecting && canSelect;
+  const toggle = () => {
+    if (on) setAll(false);
+    setSelecting(!on);
+  };
+  return (
+    <div className="group/select space-y-5" data-selecting={on ? "" : undefined}>
+      <nav aria-label="Filtro" className="tabs">
+        {tabs}
+        {canSelect && (
+          <button type="button" onClick={toggle} aria-pressed={on} className="ml-auto min-h-11 shrink-0 text-sm font-medium text-brand">
+            {on ? "Cancelar" : "Selecionar"}
+          </button>
+        )}
+      </nav>
+      {on && <SelectAll />}
+      {children}
+    </div>
+  );
+}
+
 type Person = { id: string; name: string; color: string; isMe: boolean };
 
 /** Barra flutuante que aparece ao selecionar: "Atribuir a mim" ou a outra pessoa. */

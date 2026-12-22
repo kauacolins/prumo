@@ -12,14 +12,14 @@ export function TxTile({ category, isCredit }: { category: string; isCredit: boo
   );
 }
 
-/** Valor (negativo com "-", estorno/pagamento com "+") e data pequena cinza embaixo. */
-export function TxAmount({ cents, isCredit, date, extra }: { cents: number; isCredit: boolean; date: Date; extra?: React.ReactNode }) {
+/** Valor (negativo com "-", estorno/pagamento com "+") e data pequena cinza embaixo (sem ela em listas por dia). */
+export function TxAmount({ cents, isCredit, date, extra }: { cents: number; isCredit: boolean; date?: Date; extra?: React.ReactNode }) {
   return (
     <div className="shrink-0 text-right">
       <div className={`text-[15px] font-medium ${isCredit ? "text-ok" : ""}`}>
         <Money cents={cents} sign={isCredit ? "+" : "-"} sensitive centsClassName="" />
       </div>
-      <div className="num mt-0.5 text-xs text-ink-3">{shortDate(date)}</div>
+      {date && <div className="num mt-0.5 text-xs text-ink-3">{shortDate(date)}</div>}
       {extra}
     </div>
   );

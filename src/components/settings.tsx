@@ -195,15 +195,21 @@ export function SubmitButton({
 }: {
   children: React.ReactNode;
   pending?: string;
-  variant?: "primary" | "secondary";
+  /** text: só o texto em verde, para ações discretas dentro da tela. */
+  variant?: "primary" | "secondary" | "text";
   className?: string;
 }) {
   const { pending } = useFormStatus();
+  const base = {
+    primary: "btn-primary",
+    secondary: "btn min-h-12",
+    text: "inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-brand disabled:opacity-50",
+  }[variant];
   return (
     <button
       disabled={pending}
       aria-busy={pending}
-      className={`${variant === "primary" ? "btn-primary" : "btn min-h-12"} ${className}`}
+      className={`${base} ${className}`}
     >
       {pending ? (
         <>

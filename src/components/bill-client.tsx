@@ -222,20 +222,17 @@ function downloadCsv(rows: CsvRow[], filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** "Marcar como paga" e "Exportar", lado a lado, acima da lista de compras. */
-export function BillActions({ payForm, rows, filename }: { payForm?: React.ReactNode; rows: CsvRow[]; filename: string }) {
+/** Baixa as compras da fatura em CSV: ícone ao lado do título da lista. */
+export function ExportButton({ rows, filename }: { rows: CsvRow[]; filename: string }) {
+  if (rows.length === 0) return null;
   return (
-    <div className={`grid gap-2 ${payForm ? "grid-cols-[1.4fr_1fr]" : "grid-cols-1"}`}>
-      {payForm}
-      <button
-        type="button"
-        onClick={() => downloadCsv(rows, filename)}
-        disabled={rows.length === 0}
-        className="btn min-h-13 whitespace-nowrap rounded-[10px] px-4 text-[15px]"
-      >
-        <Download className="size-[18px]" strokeWidth={1.75} aria-hidden />
-        Exportar
-      </button>
-    </div>
+    <button
+      type="button"
+      onClick={() => downloadCsv(rows, filename)}
+      aria-label="Exportar compras em CSV"
+      className="flex size-11 items-center justify-center rounded-lg text-ink-2 hover:bg-surface hover:text-ink"
+    >
+      <Download className="size-[18px]" strokeWidth={1.75} aria-hidden />
+    </button>
   );
 }

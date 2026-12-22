@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CalendarClock, CircleCheck, CreditCard as CardIcon, Lock, LockOpen, Receipt, Undo2, type LucideIcon } from "lucide-react";
+import { CalendarClock, CircleCheck, CreditCard as CardIcon, Lock, LockOpen, Receipt, type LucideIcon } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { addMonths, formatBRL, monthKey, monthLabel, parseMonth, shortDate } from "@/lib/money";
 import { categoryOf, listCategories } from "@/lib/reports";
@@ -18,7 +18,7 @@ import {
   type BillStatus,
 } from "@/lib/bill";
 import { BulkAssignBar, SelectAll, SelectBox } from "@/components/bulk-assign";
-import { BillActions, BillChartSection, ShareBillButton, TxSheetRow, type Bar, type CsvRow } from "@/components/bill-client";
+import { BillChartSection, ExportButton, ShareBillButton, TxSheetRow, type Bar, type CsvRow } from "@/components/bill-client";
 import { SubmitButton } from "@/components/settings";
 import { TxAmount, TxTile } from "@/components/tx";
 import { TxDetail } from "@/components/tx-detail";
@@ -209,24 +209,12 @@ export default async function Fatura({
       <input type="hidden" name="accountIds" value={selected.id} />
     </>
   );
-  const payForm =
-    status === "future" ? undefined : status === "paid" ? (
-      <form action={unmarkBillPaidAction} className="contents">
-        {scopeInputs}
-        <SubmitButton variant="secondary" className="min-h-13 w-full whitespace-nowrap rounded-[10px] px-4 text-[15px]">
-          <Undo2 className="size-[18px]" strokeWidth={1.75} aria-hidden />
-          Desmarcar paga
-        </SubmitButton>
-      </form>
-    ) : (
-      <form action={markBillPaidAction} className="contents">
-        {scopeInputs}
-        <SubmitButton className="w-full whitespace-nowrap px-4 shadow-[0_10px_24px_-14px_rgb(4_61_32/0.6)]">
-          <CircleCheck className="size-[18px]" strokeWidth={1.75} aria-hidden />
-          Marcar como paga
-        </SubmitButton>
-      </form>
-    );
+  const payForm = status !== "future" && (
+    <form action={status === "paid" ? unmarkBillPaidAction : markBillPaidAction} className="-my-3 shrink-0">
+      {scopeInputs}
+      <SubmitButton variant="text">{status === "paid" ? "Desmarcar" : "Marcar como paga"}</SubmitButton>
+    </form>
+  );
 
   const St = STATUS[status];
 
@@ -272,10 +260,13 @@ export default async function Fatura({
 
       {/* Resumo */}
       <section aria-labelledby="bill-total" className="space-y-3">
-        <p className={`inline-flex items-center gap-1.5 text-[13px] font-medium ${St.className}`}>
-          <St.icon className="size-4" strokeWidth={1.75} aria-hidden />
-          {St.label}
-        </p>
+        <div className="flex items-center justify-between gap-3">
+          <p className={`inline-flex items-center gap-1.5 text-[13px] font-medium ${St.className}`}>
+            <St.icon className="size-4" strokeWidth={1.75} aria-hidden />
+            {St.label}
+          </p>
+          {payForm}
+        </div>
         <div id="bill-total">
           <p className="text-[13px] text-ink-2">
             {me ? "Sua parte" : "Total"}
@@ -355,11 +346,10 @@ export default async function Fatura({
             </DetailRow>
           </ul>
 
-          <BillActions payForm={payForm} rows={csvRows} filename={`fatura-${mk}-${current.last ?? "cartao"}.csv`} />
-
           {/* Compras */}
           <section>
             <SectionTitle
+              aside={<ExportButton rows={csvRows} filename={`fatura-${mk}-${current.last ?? "cartao"}.csv`} />}
               menu={[
                 { label: "Ver todas as compras", href: `/compras?month=${mk}` },
                 { label: "Compras sem dono", href: `/compras?month=${mk}&filtro=pendentes` },
